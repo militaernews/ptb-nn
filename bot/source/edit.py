@@ -344,7 +344,8 @@ async def save_source_detail(update: Update, context: CallbackContext) -> int | 
             "Bitte leite mir den Detail-Post zu diesem Kanal aus @nn_sources weiter.")
         return EDIT_DETAIL
 
-    context.chat_data[SOURCE_DETAIL] = update.message.forward_from_message_id
+    origin = update.message.forward_origin
+    context.chat_data[SOURCE_DETAIL] = origin.message_id if origin is not None else None
 
     return await display_selection(update, context)
 

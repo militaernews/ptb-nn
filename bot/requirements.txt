@@ -1,4 +1,4 @@
-python-telegram-bot[job-queue]==22.5
+python-telegram-bot[job-queue]==22.8
 deep-translator==1.11.4
 deepl==1.24.0
 selenium==4.38.0

@@ -40,9 +40,7 @@ async def remove_media_group_id(context: CallbackContext):
 
 async def post_text_meme_nx(update: Update, _: CallbackContext):
     try:
-        await update.channel_post.edit_text(
-            update.channel_post.text_html_urled, disable_web_page_preview=False
-        )
+        await update.channel_post.edit_text(update.channel_post.text_html_urled)
     except Exception as e:
         logging.error(f"Error when posting text: {e}")
 
