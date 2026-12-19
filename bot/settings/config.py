@@ -22,7 +22,14 @@ MIX_SV_URL = os.getenv('MIX_SV_URL', '').rstrip('/')
 MIX_SV_DATABASE_URL = os.getenv('MIX_SV_DATABASE_URL', '')
 
 NX_MEME = -1001482614635
+# Discussion group linked to NX_MEME: channel posts are auto-forwarded there, so the bot
+# can reply to a post (i.e. comment under it) from this side.
+NX_MEME_GROUP = -1001514161094
 NX_MAIN = -1001839268196
+
+# viz media search (used to spot reposts in the memes collection); off when unset.
+VIZ_API_URL = os.getenv('VIZ_API_URL', '').rstrip('/')
+VIZ_API_KEY = os.getenv('VIZ_API_KEY', '')
 
 LOG_GROUP_ID = int(os.getenv('LOG_GROUP_ID', -1001338514957))
 LOG_GROUP = LOG_GROUP_ID
