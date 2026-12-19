@@ -60,21 +60,39 @@ def searchable(message: Message) -> tuple[str, str] | None:
     return None
 
 
-def earliest_sighting(hits: list[dict]) -> datetime | None:
-    """The oldest post time over every hit's origin and backup links."""
-    times = [
-        datetime.fromisoformat(link['posted_at'].replace('Z', '+00:00'))
+def posted_at(link: dict) -> datetime:
+    return datetime.fromisoformat(link['posted_at'].replace('Z', '+00:00'))
+
+
+def earliest_link(hits: list[dict]) -> dict | None:
+    """The oldest post among every hit's origin and backup links."""
+    links = [
+        link
         for hit in hits
         for link in (hit.get('origin'), hit.get('backup'))
         if link and link.get('posted_at') and hit.get('score', 1) >= MIN_SCORE
     ]
-    return min(times) if times else None
+    return min(links, key=posted_at, default=None)
 
 
-def is_repost(hits: list[dict], seen_at: float) -> bool:
-    """Whether the media was in the collection before the post itself."""
-    earliest = earliest_sighting(hits)
-    return earliest is not None and seen_at - earliest.timestamp() > REPOST_GRACE
+def message_url(link: dict) -> str:
+    """A t.me link to the post; private channels take the id without its -100 prefix."""
+    if link.get('channel_username'):
+        return f"https://t.me/{link['channel_username']}/{link['message_id']}"
+    internal_id = str(link['channel_id']).removeprefix('-100')
+    return f'https://t.me/c/{internal_id}/{link["message_id"]}'
+
+
+def repost_comment(hits: list[dict], seen_at: float) -> str | None:
+    """The comment for a repost - with a link to the earliest post - or None.
+
+    A sighting younger than REPOST_GRACE may be the post itself (viz indexed it
+    in the meantime), so only an older one proves the media was already there.
+    """
+    earliest = earliest_link(hits)
+    if earliest is None or seen_at - posted_at(earliest).timestamp() <= REPOST_GRACE:
+        return None
+    return f'{COMMENT}\n{message_url(earliest)}'
 
 
 async def comment_repost(update: Update, context: CallbackContext):
@@ -107,8 +125,9 @@ async def comment_repost(update: Update, context: CallbackContext):
     except Exception as e:
         logging.error(f'meme repost: viz search failed: {e}')
         return
-    if is_repost(hits, seen_at):
-        await message.reply_text(COMMENT, do_quote=False)
+    comment = repost_comment(hits, seen_at)
+    if comment:
+        await message.reply_text(comment, do_quote=False)
 
 
 def register_meme_repost(app: Application):
