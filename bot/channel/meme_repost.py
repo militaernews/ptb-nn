@@ -16,8 +16,10 @@ has to predate the post by REPOST_GRACE to count.
 import logging
 import time
 from datetime import datetime, timezone
+from io import BytesIO
 
 import httpx
+from PIL import Image, ImageStat
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, MessageOriginChannel, Update
 from telegram.ext import Application, CallbackContext, MessageHandler, filters
 
@@ -32,6 +34,8 @@ REPOST_GRACE = 600
 # that merely looks similar must not count as a repost.
 HASH_BITS = 64
 MAX_HASH_DISTANCE = 4
+# A thumbnail flatter than this is a blank frame, not a meme (grayscale stddev).
+MIN_THUMB_STDDEV = 8
 # A duplicate posted seconds after its original may not be indexed yet when the
 # first search runs, so the search is repeated after these delays (in seconds).
 RETRY_DELAYS = (60, 300)
@@ -91,25 +95,60 @@ def hash_match(score: float) -> bool:
     return (HASH_BITS - steps) <= MAX_HASH_DISTANCE and abs(score - steps / HASH_BITS) < 1e-6
 
 
-def earliest_link(hits: list[dict], exclude: tuple[int, int] | None = None,
-                  channel_id: int | None = None) -> dict | None:
-    """The oldest post among every hit's origin and backup links, minus exclude.
+def thumb_url(hit: dict) -> str:
+    """The hit's thumbnail through the configured viz API (its stored URL may be
+    a public host the container cannot reach)."""
+    key = (hit.get('thumb_url') or '').rsplit('/', 1)[-1]
+    return f'{VIZ_API_URL}/thumbs/{key}' if key and VIZ_API_URL else ''
+
+
+async def usable_thumb(hit: dict) -> bool:
+    """False for blank thumbnails.
+
+    Fade and black frames from videos are indexed like any other image, and
+    their hash matches every other blank frame - a 2022 album frame matched a
+    2026 post this way. A near-uniform thumbnail is no evidence of a repost.
+    """
+    url = thumb_url(hit)
+    if not url:
+        return True
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+        image = Image.open(BytesIO(response.content)).convert('L')
+    except Exception as e:
+        # Don't lose real reposts just because the thumbnail is unreachable.
+        logging.warning(f'meme repost: could not check thumbnail {url}: {e}')
+        return True
+    return max(ImageStat.Stat(image).stddev) >= MIN_THUMB_STDDEV
+
+
+def candidate_links(hits: list[dict], exclude: tuple[int, int] | None = None,
+                    channel_id: int | None = None) -> list[tuple[dict, dict]]:
+    """(link, hit) pairs that could prove a repost, oldest sighting first.
 
     With channel_id, only sightings of that channel count: the memes collection
     also holds source and backup channels, and their copy of the same media
     predates the post - matching them would call every curated meme a repost.
     """
-    links = [
-        link
+    pairs = [
+        (link, hit)
         for hit in hits
         for link in (hit.get('origin'), hit.get('backup'))
         if link and link.get('posted_at') and hash_match(hit.get('score', 1))
         and (channel_id is None or link.get('channel_id') == channel_id)
+        and (exclude is None
+             or (link.get('channel_id'), link.get('message_id')) != exclude)
     ]
-    if exclude is not None:
-        links = [link for link in links
-                 if (link.get('channel_id'), link.get('message_id')) != exclude]
-    return min(links, key=posted_at, default=None)
+    return sorted(pairs, key=lambda pair: posted_at(pair[0]))
+
+
+def earliest_link(hits: list[dict], exclude: tuple[int, int] | None = None,
+                  channel_id: int | None = None) -> dict | None:
+    """The oldest post among every hit's origin and backup links, minus exclude."""
+    pairs = candidate_links(hits, exclude=exclude, channel_id=channel_id)
+    return pairs[0][0] if pairs else None
 
 
 def message_url(link: dict) -> str:
@@ -127,21 +166,24 @@ def posted_text(link: dict) -> str:
             f'{stamp.hour:02d}:{stamp.minute:02d}')
 
 
-def repost_reply(hits: list[dict], seen_at: float,
-                 post: tuple[int, int] | None = None) -> tuple[str, str] | None:
+async def repost_reply(hits: list[dict], seen_at: float,
+                       post: tuple[int, int] | None = None) -> tuple[str, str] | None:
     """The text and original post URL for a repost reply, or None.
 
-    With the post's own id known, its sighting is filtered out and any older
-    sighting proves the media was already there - even seconds earlier, which
-    is exactly a duplicate. Without it, a sighting younger than REPOST_GRACE
-    may be the post itself (viz indexed it in the meantime).
+    Candidates are checked oldest first; a blank frame is skipped since its hash
+    matches any other blank frame. With the post's own id known, its sighting is
+    filtered out and any older sighting proves the media was already there -
+    even seconds earlier, which is exactly a duplicate. Without it, a sighting
+    younger than REPOST_GRACE may be the post itself (viz indexed it in the
+    meantime).
     """
-    earliest = earliest_link(hits, exclude=post, channel_id=NX_MEME)
-    if earliest is None:
-        return None
-    if post is None and seen_at - posted_at(earliest).timestamp() <= REPOST_GRACE:
-        return None
-    return f'<b>{LABEL}</b> · {posted_text(earliest)}', message_url(earliest)
+    for link, hit in candidate_links(hits, exclude=post, channel_id=NX_MEME):
+        if post is None and seen_at - posted_at(link).timestamp() <= REPOST_GRACE:
+            return None
+        if not await usable_thumb(hit):
+            continue
+        return f'<b>{LABEL}</b> · {posted_text(link)}', message_url(link)
+    return None
 
 
 async def viz_search(context: CallbackContext, route: str, file_id: str) -> list[dict]:
@@ -198,7 +240,7 @@ async def retry_repost(context: CallbackContext):
     except Exception as e:
         logging.error(f'meme repost retry: viz search failed: {e}')
         return
-    reply = repost_reply(hits, time.time(), post=job['post'])
+    reply = await repost_reply(hits, time.time(), post=job["post"])
     log_decision(f' retry {job["attempt"]}', hits, job['message'].message_id, job['post'], reply)
     if reply:
         await send_repost_reply(job['message'], reply)
@@ -223,7 +265,7 @@ async def comment_repost(update: Update, context: CallbackContext):
         logging.error(f'meme repost: viz search failed: {e}')
         return
     post = channel_post(message)
-    reply = repost_reply(hits, time.time(), post=post)
+    reply = await repost_reply(hits, time.time(), post=post)
     log_decision('', hits, message.message_id, post, reply)
     if reply:
         await send_repost_reply(message, reply)

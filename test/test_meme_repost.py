@@ -58,10 +58,10 @@ def test_other_channels_do_not_count_as_reposts():
 
     assert earliest_link([source], channel_id=-1001482614635) is None
     # The bot no longer calls a new post a repost because of the source copy.
-    assert repost_reply([source], 1766_000_000.0, post=(-1001482614635, 1)) is None
+    assert reply([source], 1766_000_000.0, post=(-1001482614635, 1)) is None
     # A sighting in the memes channel itself still counts.
     own = hit(origin='2025-01-01T00:00:00Z', message_id=40053)
-    assert repost_reply([source, own], 1766_000_000.0, post=(-1001482614635, 1)) == (
+    assert reply([source, own], 1766_000_000.0, post=(-1001482614635, 1)) == (
         '<b>Repost</b> · 01 JAN 2025, 00:00', 'https://t.me/nyx_memes/40053')
 
 
@@ -72,22 +72,55 @@ def test_posted_text():
     assert posted_text({'posted_at': '2026-12-12T12:59:00+01:00'}) == '12 DEC 2026, 11:59'
 
 
+def reply(hits, seen_at, post=None):
+    """repost_reply is async (it checks thumbnails); run it to completion."""
+    import asyncio
+
+    async def run():
+        return await meme_repost.repost_reply(hits, seen_at, post=post)
+
+    return asyncio.run(run())
+
+
 def test_repost_reply():
     seen_at = 1766_000_000.0  # 2025-12-17
     stamp = lambda ago: datetime.fromtimestamp(seen_at - ago, timezone.utc).isoformat()
-    assert repost_reply([], seen_at) is None
+    assert reply([], seen_at) is None
     # An old sighting is a repost: the reply says so and carries the date and link.
-    assert repost_reply([hit()], seen_at) == (
+    assert reply([hit()], seen_at) == (
         '<b>Repost</b> · 09 JUL 2023, 12:37', 'https://t.me/nyx_memes/17115')
     # Without the post's id, a near-simultaneous sighting may be the post itself.
-    assert repost_reply([hit(origin=FRESH)], seen_at) is None
-    assert repost_reply([hit(origin=stamp(300))], seen_at) is None  # within the grace
-    assert repost_reply([hit(origin=stamp(3600))], seen_at) is not None  # an hour older
+    assert reply([hit(origin=FRESH)], seen_at) is None
+    assert reply([hit(origin=stamp(300))], seen_at) is None  # within the grace
+    assert reply([hit(origin=stamp(3600))], seen_at) is not None  # an hour older
     # With it, the post's own sighting is excluded instead: a duplicate posted
     # seconds earlier is a repost...
-    assert repost_reply([hit(origin=stamp(5))], seen_at, post=(-1001482614635, 1)) is not None
+    assert reply([hit(origin=stamp(5))], seen_at, post=(-1001482614635, 1)) is not None
     # ...but the post itself is not.
-    assert repost_reply([hit(origin=stamp(5))], seen_at, post=POST) is None
+    assert reply([hit(origin=stamp(5))], seen_at, post=POST) is None
+
+
+def test_blank_frame_is_no_repost(monkeypatch):
+    """A blank 2022 video frame hashes like any other blank frame - skip it."""
+    async def fake_usable(hit):
+        return hit.get('thumb_url') != 'blank'
+
+    monkeypatch.setattr(meme_repost, 'usable_thumb', fake_usable)
+    blank = hit(origin='2022-11-08T11:30:40Z', message_id=34)
+    blank['thumb_url'] = 'blank'
+
+    assert reply([blank], 1766_000_000.0, post=(-1001482614635, 40067)) is None
+    # A later, real sighting is still used.
+    real = hit(origin='2025-01-01T00:00:00Z', message_id=40053)
+    assert reply([blank, real], 1766_000_000.0, post=(-1001482614635, 40067)) == (
+        '<b>Repost</b> · 01 JAN 2025, 00:00', 'https://t.me/nyx_memes/40053')
+
+
+def test_thumb_url(monkeypatch):
+    monkeypatch.setattr(meme_repost, 'VIZ_API_URL', 'http://viz:8080')
+    assert meme_repost.thumb_url(
+        {'thumb_url': 'https://public.example/thumbs/abc.webp'}) == 'http://viz:8080/thumbs/abc.webp'
+    assert meme_repost.thumb_url({}) == ''
 
 
 def test_channel_post():
