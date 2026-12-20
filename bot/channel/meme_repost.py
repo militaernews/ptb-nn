@@ -4,17 +4,19 @@ Every post in NX_MEME is auto-forwarded to the channel's discussion group, so
 replying to the forwarded copy is a comment under the post. When the media of a
 new post already exists in viz's "memes" collection, the bot replies there.
 
-The earliest sighting of a hit tells whether the media is old: a hit that was
-first posted just now is the post itself (viz indexed it in the meantime), so a
-sighting has to predate the post by REPOST_GRACE to count as a repost.
+The earliest sighting of a hit tells whether the media was already posted: the
+auto-forward carries the channel post's id, so a hit on that very post is the
+post itself (viz indexed it in the meantime) and is ignored - any other, older
+sighting is a repost. Only without that id a sighting has to predate the post
+by REPOST_GRACE to count.
 """
 
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 import httpx
-from telegram import Message, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, MessageOriginChannel, Update
 from telegram.ext import Application, CallbackContext, MessageHandler, filters
 
 from bot.settings.config import NX_MEME_GROUP, VIZ_API_KEY, VIZ_API_URL
@@ -26,7 +28,10 @@ REPOST_GRACE = 600
 # Hash matches score 1 - distance/64 and the API falls back to CLIP similarity
 # only without one, which lands around 0.8 for unrelated memes.
 MIN_SCORE = 0.9
-COMMENT = 'Repost - already in the memes collection'
+ORIGINAL = 'Original'
+# English month names so the text reads the same whatever the server locale.
+MONTHS = ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+          'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC')
 TIMEOUT = httpx.Timeout(30)
 
 # Media group ids seen lately, so an album gets one comment, not one per photo.
@@ -64,14 +69,25 @@ def posted_at(link: dict) -> datetime:
     return datetime.fromisoformat(link['posted_at'].replace('Z', '+00:00'))
 
 
-def earliest_link(hits: list[dict]) -> dict | None:
-    """The oldest post among every hit's origin and backup links."""
+def channel_post(message: Message) -> tuple[int, int] | None:
+    """The (channel id, message id) of the post an auto-forward came from."""
+    origin = message.forward_origin
+    if isinstance(origin, MessageOriginChannel):
+        return origin.chat.id, origin.message_id
+    return None
+
+
+def earliest_link(hits: list[dict], exclude: tuple[int, int] | None = None) -> dict | None:
+    """The oldest post among every hit's origin and backup links, minus exclude."""
     links = [
         link
         for hit in hits
         for link in (hit.get('origin'), hit.get('backup'))
         if link and link.get('posted_at') and hit.get('score', 1) >= MIN_SCORE
     ]
+    if exclude is not None:
+        links = [link for link in links
+                 if (link.get('channel_id'), link.get('message_id')) != exclude]
     return min(links, key=posted_at, default=None)
 
 
@@ -83,16 +99,28 @@ def message_url(link: dict) -> str:
     return f'https://t.me/c/{internal_id}/{link["message_id"]}'
 
 
-def repost_comment(hits: list[dict], seen_at: float) -> str | None:
-    """The comment for a repost - with a link to the earliest post - or None.
+def posted_text(link: dict) -> str:
+    """The post's date and time in UTC as text, e.g. 12 DEC 2026, 11:59."""
+    stamp = posted_at(link).astimezone(timezone.utc)
+    return (f'{stamp.day:02d} {MONTHS[stamp.month - 1]} {stamp.year}, '
+            f'{stamp.hour:02d}:{stamp.minute:02d}')
 
-    A sighting younger than REPOST_GRACE may be the post itself (viz indexed it
-    in the meantime), so only an older one proves the media was already there.
+
+def repost_reply(hits: list[dict], seen_at: float,
+                 post: tuple[int, int] | None = None) -> tuple[str, str] | None:
+    """The text and original post URL for a repost reply, or None.
+
+    With the post's own id known, its sighting is filtered out and any older
+    sighting proves the media was already there - even seconds earlier, which
+    is exactly a duplicate. Without it, a sighting younger than REPOST_GRACE
+    may be the post itself (viz indexed it in the meantime).
     """
-    earliest = earliest_link(hits)
-    if earliest is None or seen_at - posted_at(earliest).timestamp() <= REPOST_GRACE:
+    earliest = earliest_link(hits, exclude=post)
+    if earliest is None:
         return None
-    return f'{COMMENT}\n{message_url(earliest)}'
+    if post is None and seen_at - posted_at(earliest).timestamp() <= REPOST_GRACE:
+        return None
+    return posted_text(earliest), message_url(earliest)
 
 
 async def comment_repost(update: Update, context: CallbackContext):
@@ -125,9 +153,16 @@ async def comment_repost(update: Update, context: CallbackContext):
     except Exception as e:
         logging.error(f'meme repost: viz search failed: {e}')
         return
-    comment = repost_comment(hits, seen_at)
-    if comment:
-        await message.reply_text(comment, do_quote=False)
+    reply = repost_reply(hits, seen_at, post=channel_post(message))
+    logging.info(f'meme repost: {len(hits)} hits, post {message.message_id}, reply {reply is not None}')
+    if reply:
+        text, url = reply
+        # Quoting the auto-forwarded post keeps the reply attached to it as a comment.
+        await message.reply_text(
+            text,
+            do_quote=True,
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(ORIGINAL, url=url)]]),
+        )
 
 
 def register_meme_repost(app: Application):
