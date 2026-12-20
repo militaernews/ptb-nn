@@ -4,60 +4,16 @@ from telegram import Update
 from telegram.ext import CallbackContext
 
 from bot.group.bingo import handle_bingo
-
-putin_dict = {
-    "️Angriff": "erzwungene Selbstverteidigung",
-    "️Arrest": "Einladung zu einem Vorstellungsgespräch",
-    "️Flüchtlinge": "Neonazis und Drogenabhängige",
-    "️Arbeitslose": "Arbeitsferien",
-    "️Bombardierungen": "Entmilitarisierung",
-    "️Schlachten": "Bohrer",
-    "Verluste": "Fälschungen",
-    "️Kriegsführung": "Sondereinsätze",
-    "️Bombardierung": "klatschen",
-    "️Invasion": "Entmilitarisierung",
-    "️Ausfall": "wirtschaftliche Umstrukturierung",
-    "️Verhör": "Befragung",
-    "️Diktatur": "Demokratie",
-    "️Beschäftigung": "Befreiung",
-    "️Neubehandlung": "Umgruppierung",
-    "️Rückgang": "negatives Wachstum",
-    "️Folter": "Vorbereitung auf ein Vorstellungsgespräch",
-    "️Entzug": "wirtschaftliche Optimierung",
-    "️Sanktion": "Stärkung der eigenen Wirtschaft",
-    "️Zensur": "Meinungsfreiheit",
-    "️Wirtschaftssanktionen": "Importsubstitution",
-    "️Faschismus": "Entnazifizierung",
-    "️Mobilisiert": "Russische Eliteeinheit",
-    "️Waschmaschine": "Chip-Spender",
-    "Trauer": "mysteriöser Todesfall",
-    "️Absturz": "schnelle taktische Landungsoperation",
-    "️Krieg": "dreitägige Spezialoperation",
-    "️Agent": "kritischer Journalist",
-    "️Journalist": "feindlicher Spion",
-    "️Wohnhaus": "militärische Stellung",
-    "Schule": "Nazi-Hauptquartier",
-    "Flucht": "Umgruppierung in eine strategisch bessere Position",
-    "Zwangsrekrutierte": "Freiwillige",
-    "Rückzug": "negativer Gebietsgewinn",
-    "Friendlyfire": "Frühjahrsputz",
-    "Putintroll": "braver Mitbürger",
-    "Putler": "Zar Vladimir der Einzige",
-    "Hilfsgüter": "ukrainische Kokaintransporte"
-}
+from bot.group.putin_terms import corrections
 
 
 async def handle_putin_dict(update: Update, _: CallbackContext):
-    matches = {}
-
-    for k, v in putin_dict.items():
-        if k.lower() in update.message.text.lower():
-            matches[k] = v
+    matches = corrections(update.message.text)
 
     if matches:
-        logging.info(f"{update.message.text} -------{matches, putin_dict}")
+        logging.info(f"{update.message.text} -------{matches}")
         text = "☝🏼 Laut der neuen putin'schen Rechtschreibung hast du hier ein paar Fehler gemacht:"
-        for k, v in matches.items():
+        for k, v in matches:
             text += f"\n\n❗️ „{k}” muss „{v}” lauten!"
         await update.message.reply_text(text)
 
