@@ -102,6 +102,12 @@ def thumb_url(hit: dict) -> str:
     return f'{VIZ_API_URL}/thumbs/{key}' if key and VIZ_API_URL else ''
 
 
+def blank_image(data: bytes) -> bool:
+    """True for a near-uniform image (a black/fade frame), not a meme."""
+    image = Image.open(BytesIO(data)).convert('L')
+    return max(ImageStat.Stat(image).stddev) < MIN_THUMB_STDDEV
+
+
 async def usable_thumb(hit: dict) -> bool:
     """False for blank thumbnails.
 
@@ -116,12 +122,11 @@ async def usable_thumb(hit: dict) -> bool:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             response = await client.get(url)
             response.raise_for_status()
-        image = Image.open(BytesIO(response.content)).convert('L')
+        return not blank_image(response.content)
     except Exception as e:
         # Don't lose real reposts just because the thumbnail is unreachable.
         logging.warning(f'meme repost: could not check thumbnail {url}: {e}')
         return True
-    return max(ImageStat.Stat(image).stddev) >= MIN_THUMB_STDDEV
 
 
 def candidate_links(hits: list[dict], exclude: tuple[int, int] | None = None,

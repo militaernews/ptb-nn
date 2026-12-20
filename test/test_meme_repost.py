@@ -116,6 +116,24 @@ def test_blank_frame_is_no_repost(monkeypatch):
         '<b>Repost</b> · 01 JAN 2025, 00:00', 'https://t.me/nyx_memes/40053')
 
 
+def test_blank_image():
+    """A black frame is blank; a normal picture is not."""
+    import io
+    from PIL import Image
+    from bot.channel.meme_repost import blank_image
+
+    def png(pixels):
+        image = Image.new('RGB', (40, 30))
+        image.putdata(pixels)
+        buffer = io.BytesIO()
+        image.save(buffer, format='PNG')
+        return buffer.getvalue()
+
+    assert blank_image(png([(0, 0, 0)] * 1200)) is True
+    noise = [(x * 6 % 256, y * 8 % 256, (x * y) % 256) for y in range(30) for x in range(40)]
+    assert blank_image(png(noise)) is False
+
+
 def test_thumb_url(monkeypatch):
     monkeypatch.setattr(meme_repost, 'VIZ_API_URL', 'http://viz:8080')
     assert meme_repost.thumb_url(
