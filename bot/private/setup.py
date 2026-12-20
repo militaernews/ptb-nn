@@ -42,9 +42,14 @@ async def set_texts(bot):
             await bot.set_my_description(text, language_code=language)
 
 
-async def set_cmd(update: Update, context: CallbackContext):
-    bot = context.bot
-    await bot.delete_my_commands()
+async def apply_setup(bot):
+    """Sets the command menus and bot texts - everything /setup changes via the Bot API."""
+    # Clear every scope first: a deleted command would otherwise stay in the menu.
+    scopes = [None, BotCommandScopeChatAdministrators(GROUP_UA_RU)]
+    scopes += [BotCommandScopeChat(chat_id=chat_id) for chat_id in (*ADMINS, *UG_ADMINS)]
+    for scope in scopes:
+        with contextlib.suppress(BadRequest):
+            await bot.delete_my_commands(scope=scope)
 
     general = bot_commands(GENERAL_COMMANDS)
     await bot.set_my_commands(general)
@@ -66,6 +71,10 @@ async def set_cmd(update: Update, context: CallbackContext):
                 scope=BotCommandScopeChat(chat_id=chat_id))
 
     await set_texts(bot)
+
+
+async def set_cmd(update: Update, context: CallbackContext):
+    await apply_setup(context.bot)
 
     # The Bot API cannot change a bot's profile photo - BotFather has to. Send
     # the generated avatar so an admin can upload it there.
