@@ -1,13 +1,16 @@
 import logging
-from uuid import uuid4
 
 import requests
 from telegram import Update, ReplyKeyboardMarkup, WebAppInfo, KeyboardButton, \
-    InlineQueryResultArticle, InputTextMessageContent, InlineQueryResultsButton
+    InlineQueryResultArticle, InputTextMessageContent, LinkPreviewOptions
 from telegram.ext import CallbackContext, Application, CommandHandler, filters
 from telegram.helpers import mention_html
 
-from bot.settings.config import ADMINS, ADMIN_GROUP, ADMIN_GROUPS
+from bot.channel.meme_repost import message_url, posted_text
+from bot.channel.meme_search import meme_search, search as search_memes
+from bot.group.putin_terms import corrections
+from bot.settings.commands import overview
+from bot.settings.config import ADMINS, ADMIN_GROUP, ADMIN_GROUPS, RES_PATH
 from bot.util.helper import reply_photo, reply_html
 
 
@@ -23,6 +26,43 @@ async def stats(update: Update, context: CallbackContext):
     await reply_html(update, context, "stats")
 
 
+async def cmd(update: Update, context: CallbackContext):
+    """The command overview - the same list the /setup menu is built from."""
+    await update.message.reply_text(overview(include_admin=update.message.from_user.id in ADMINS))
+
+
+async def duden(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "duden.jpg")
+
+
+async def argu(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "argu.jpg")
+
+
+async def disso(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "disso.jpg")
+
+
+async def wissen(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "wissen.jpg")
+
+
+async def hominem(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "hominem.jpg")
+
+
+async def deutsch(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "deutsch.png")
+
+
+async def vs(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "vs.jpg")
+
+
+async def front(update: Update, context: CallbackContext):
+    await reply_photo(update, context, "front.png")
+
+
 async def short(update: Update, context: CallbackContext):
     await reply_html(update, context, "short")
 
@@ -32,41 +72,36 @@ async def short(update: Update, context: CallbackContext):
 
 
 async def inline_query(update: Update, _: CallbackContext):
-    query = update.inline_query.query
-    if not query:
-        return
+    """Inline results: Putin-dictionary corrections and the meme archive."""
+    query = update.inline_query.query.strip()
+    results = []
 
-    await update.inline_query.answer(
-        button=InlineQueryResultsButton("open app", WebAppInfo("https://4142-91-33-115-20.ngrok-free.app")),
+    if query:
+        for term, value in corrections(query)[:3]:
+            results.append(InlineQueryResultArticle(
+                id=f"dict-{term}",
+                title=f'„{term}“ → {value}',
+                description="Putin'sche Rechtschreibung",
+                input_message_content=InputTextMessageContent(f'„{term}“ muss „{value}“ lauten!'),
+            ))
 
-        results=[InlineQueryResultArticle(
-            id=str(uuid4()),
-            title="short",
-            input_message_content=InputTextMessageContent("hi"),
-            #  url="https://4142-91-33-115-20.ngrok-free.app",
+        for hit in await search_memes(query):
+            origin = hit.get('origin') or {}
+            url = message_url(origin) if origin.get('message_id') else None
+            when = posted_text(origin) if origin.get('posted_at') else 'Meme'
+            results.append(InlineQueryResultArticle(
+                id=f"meme-{hit.get('item_id')}",
+                title=f'Meme vom {when}',
+                description=url or '',
+                thumbnail_url=hit.get('thumb_url'),
+                input_message_content=InputTextMessageContent(
+                    url or 'Meme',
+                    link_preview_options=LinkPreviewOptions(is_enabled=True)),
+                url=url,
+            ))
 
-            #  hide_url=True
-        ),
-            InlineQueryResultArticle(
-                id=str(uuid4()),
-                title="map",
-                input_message_content=InputTextMessageContent("hi"),
-                url="https://telegra.ph/russland-ukraine-statistik-methodik-quellen-02-18",
-
-                #  hide_url=True
-            ),
-            InlineQueryResultArticle(
-                id=str(uuid4()),
-                title="mapthumb",
-                input_message_content=InputTextMessageContent("hi"),
-                thumbnail_url="https://telegra.ph/file/87aa41b45b907a5135052.png",
-                url="https://telegra.ph/russland-ukraine-statistik-methodik-quellen-02-18",
-
-                #  hide_url=True
-            )
-        ]
-
-    )
+    # Answer even when empty, otherwise the client keeps spinning.
+    await update.inline_query.answer(results, cache_time=30, is_personal=False)
 
 
 async def donbass(update: Update, context: CallbackContext):
@@ -141,7 +176,14 @@ async def cia(update: Update, context: CallbackContext):
 
 async def start(update: Update, context: CallbackContext):
     await reply_html(update, context, "start")
-    
+
+    # The brand banner - the avatar itself can only be set in BotFather.
+    try:
+        with open(f"{RES_PATH}/img/brand.png", "rb") as photo:
+            await context.bot.send_photo(update.effective_chat.id, photo, caption="Nyx News 📰")
+    except FileNotFoundError:
+        pass
+
     # Add Web App button
     await update.message.reply_text(
         "Öffne die NewsMix Sources Web App direkt hier in Telegram:",
@@ -149,60 +191,6 @@ async def start(update: Update, context: CallbackContext):
             [KeyboardButton("🚀 Web App öffnen", web_app=WebAppInfo("https://mix-sv.vercel.app"))]
         ], resize_keyboard=True)
     )
-
-
-async def unwarn_user(update: Update, context: CallbackContext):
-    await update.message.delete()
-
-    if update.message.from_user.id in ADMINS and update.message.reply_to_message is not None and update.message.reply_to_message.from_user.id not in ADMINS:
-        logging.info(f"unwarning {update.message.reply_to_message.from_user.id} !!")
-        if "users" not in context.bot_data or update.message.reply_to_message.from_user.id not in context.bot_data[
-            "users"] or "warn" not in context.bot_data["users"][update.message.reply_to_message.from_user.id]:
-            warnings = 0
-            context.bot_data["users"] = {update.message.reply_to_message.from_user.id: {"warn": warnings}}
-
-        else:
-            warnings = context.bot_data["users"][update.message.reply_to_message.from_user.id]["warn"]
-
-            if warnings != 0:
-                warnings = warnings - 1
-
-            context.bot_data["users"][update.message.reply_to_message.from_user.id]["warn"] = warnings
-
-            await update.message.reply_to_message.reply_text(
-                f"Dem Nutzer {mention_html(update.message.reply_to_message.from_user.id, update.message.reply_to_message.from_user.first_name)} wurde eine Warnung erlassen, womit er nur noch {warnings} von 3 hat.")
-
-
-async def warn_user(update: Update, context: CallbackContext):
-    await update.message.delete()
-
-    if update.message.from_user.id in ADMINS and update.message.reply_to_message is not None and update.message.reply_to_message.from_user.id not in ADMINS:
-        logging.info(f"warning {update.message.reply_to_message.from_user.id} !!")
-        if "users" not in context.bot_data or update.message.reply_to_message.from_user.id not in context.bot_data[
-            "users"] or "warn" not in context.bot_data["users"][update.message.reply_to_message.from_user.id]:
-            warnings = 1
-            context.bot_data["users"] = {update.message.reply_to_message.from_user.id: {"warn": warnings}}
-
-        else:
-            warnings = context.bot_data["users"][update.message.reply_to_message.from_user.id]["warn"]
-            if warnings == 3:
-                logging.info(f"banning {update.message.reply_to_message.from_user.id} !!")
-                await context.bot.ban_chat_member(update.message.reply_to_message.chat_id,
-                                                  update.message.reply_to_message.from_user.id, until_date=1)
-                await update.message.reply_to_message.reply_text(
-                    f"Aufgrund wiederholter Verstöße habe ich {mention_html(update.message.reply_to_message.from_user.id, update.message.reply_to_message.from_user.first_name)} gebannt.")
-                return
-            else:
-                warnings = warnings + 1
-                context.bot_data["users"][update.message.reply_to_message.from_user.id]["warn"] = warnings
-
-        warn_Text = f"Der Nutzer {mention_html(update.message.reply_to_message.from_user.id, update.message.reply_to_message.from_user.first_name)} hat die Warnung {warnings} von 3 erhalten."
-        if len(context.args) != 0:
-            warn_text = f"{warn_Text}\n\nGrund: {' '.join(context.args)}"
-        else:
-            warn_text = f"Hey! Das musste jetzt echt nicht sein. Bitte verhalte dich besser!\n\n{warn_Text}"
-
-        await update.message.reply_to_message.reply_text(warn_text)
 
 
 async def report_user(update: Update, _: CallbackContext):
@@ -222,6 +210,7 @@ async def report_user(update: Update, _: CallbackContext):
 
 
 def register_commands(app: Application):
+    app.add_handler(CommandHandler("cmd", cmd))
     app.add_handler(CommandHandler("maps", maps))
     app.add_handler(CommandHandler("donbass", donbass))
     app.add_handler(CommandHandler("loss", loss))
@@ -236,5 +225,14 @@ def register_commands(app: Application):
     app.add_handler(CommandHandler("bot", bot))
     app.add_handler(CommandHandler("mimimi", mimimi))
     app.add_handler(CommandHandler("cia", cia))
+    app.add_handler(CommandHandler("duden", duden))
+    app.add_handler(CommandHandler("argu", argu))
+    app.add_handler(CommandHandler("disso", disso))
+    app.add_handler(CommandHandler("wissen", wissen))
+    app.add_handler(CommandHandler("hominem", hominem))
+    app.add_handler(CommandHandler("deutsch", deutsch))
+    app.add_handler(CommandHandler("vs", vs))
+    app.add_handler(CommandHandler("front", front))
+    app.add_handler(CommandHandler("meme", meme_search))
 
     app.add_handler(CommandHandler("start", start, filters.ChatType.PRIVATE))

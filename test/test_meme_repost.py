@@ -1,0 +1,145 @@
+"""Checks for the repost comment's decision logic (bot/channel/meme_repost.py).
+
+Run with `python test/test_meme_repost.py` - no bot token or network needed.
+"""
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from bot.channel import meme_repost
+from bot.channel.meme_repost import (
+    channel_post,
+    earliest_link,
+    first_of_media_group,
+    message_url,
+    posted_text,
+    repost_reply,
+    searchable
+)
+
+OLD = '2023-07-09T12:37:01Z'
+FRESH = '2026-12-19T22:00:00Z'
+# The post every hit() link points at.
+POST = (-1001482614635, 17115)
+
+
+def hit(score=0.99, origin=OLD, backup=None, username='nyx_memes', message_id=17115):
+    link = lambda posted: None if posted is None else {
+        'channel_id': -1001482614635, 'channel_username': username,
+        'message_id': message_id, 'posted_at': posted
+    }
+    return {'item_id': 1, 'thumb_url': '', 'score': score, 'origin': link(origin), 'backup': link(backup)}
+
+
+def test_earliest_link():
+    assert earliest_link([]) is None
+    assert earliest_link([hit(origin=None, backup=None)]) is None
+    # A CLIP-only hit (below the hash threshold) is no evidence of a repost.
+    assert earliest_link([hit(score=0.8)]) is None
+    assert earliest_link([hit(origin='2024-01-01T00:00:00Z', backup=OLD)])['posted_at'] == OLD
+    # The post's own sighting is filtered out.
+    assert earliest_link([hit()], exclude=POST) is None
+    assert earliest_link([hit(), hit(origin='2024-01-01T00:00:00Z', message_id=99)],
+                         exclude=POST)['posted_at'] == '2024-01-01T00:00:00Z'
+
+
+def test_posted_text():
+    assert posted_text({'posted_at': '2026-12-12T11:59:00Z'}) == '12 DEC 2026, 11:59'
+    assert posted_text({'posted_at': OLD}) == '09 JUL 2023, 12:37'
+    # Other offsets are shown in UTC, e.g. 12:59+01:00 is 11:59Z.
+    assert posted_text({'posted_at': '2026-12-12T12:59:00+01:00'}) == '12 DEC 2026, 11:59'
+
+
+def test_repost_reply():
+    seen_at = 1766_000_000.0  # 2025-12-17
+    stamp = lambda ago: datetime.fromtimestamp(seen_at - ago, timezone.utc).isoformat()
+    assert repost_reply([], seen_at) is None
+    # An old sighting is a repost: the reply says so and carries the date and link.
+    assert repost_reply([hit()], seen_at) == (
+        '<b>Repost</b> · 09 JUL 2023, 12:37', 'https://t.me/nyx_memes/17115')
+    # Without the post's id, a near-simultaneous sighting may be the post itself.
+    assert repost_reply([hit(origin=FRESH)], seen_at) is None
+    assert repost_reply([hit(origin=stamp(300))], seen_at) is None  # within the grace
+    assert repost_reply([hit(origin=stamp(3600))], seen_at) is not None  # an hour older
+    # With it, the post's own sighting is excluded instead: a duplicate posted
+    # seconds earlier is a repost...
+    assert repost_reply([hit(origin=stamp(5))], seen_at, post=(-1001482614635, 1)) is not None
+    # ...but the post itself is not.
+    assert repost_reply([hit(origin=stamp(5))], seen_at, post=POST) is None
+
+
+def test_channel_post():
+    from telegram import Chat, MessageOriginChannel
+    origin = MessageOriginChannel(datetime(2026, 12, 12, tzinfo=timezone.utc),
+                                  Chat(id=-1001482614635, type='channel', title='NX'), message_id=40050)
+    assert channel_post(SimpleNamespace(forward_origin=origin)) == (-1001482614635, 40050)
+    assert channel_post(SimpleNamespace(forward_origin=None)) is None
+
+
+def test_retry_repost(monkeypatch):
+    """A retry re-searches and replies once viz has indexed the earlier copy."""
+    import asyncio
+    from types import SimpleNamespace
+
+    async def fake_search(context, route, file_id):
+        return [hit(origin=OLD)]
+
+    sent = []
+
+    class FakeMessage:
+        message_id = 5
+
+        async def reply_text(self, text, **kwargs):
+            sent.append((text, kwargs))
+
+    async def run():
+        monkeypatch.setattr(meme_repost, 'viz_search', fake_search)
+        context = SimpleNamespace(job=SimpleNamespace(data={
+            'message': FakeMessage(), 'route': 'image', 'file_id': 'f',
+            'post': (-1001482614635, 1), 'attempt': 0}))
+        await meme_repost.retry_repost(context)
+
+    asyncio.run(run())
+    assert sent[0][0] == '<b>Repost</b> · 09 JUL 2023, 12:37'
+    assert sent[0][1]['reply_markup'].inline_keyboard[0][0].url == 'https://t.me/nyx_memes/17115'
+
+
+def test_message_url():
+    assert message_url({'channel_username': 'nyx_memes', 'channel_id': -1001482614635, 'message_id': 7}) == (
+        'https://t.me/nyx_memes/7')
+    assert message_url({'channel_username': None, 'channel_id': -1001861018052, 'message_id': 7}) == (
+        'https://t.me/c/1861018052/7')
+
+
+def test_first_of_media_group():
+    meme_repost._media_groups.clear()
+    assert first_of_media_group(None, now=1000)
+    assert first_of_media_group('abc', now=1000)
+    assert not first_of_media_group('abc', now=1001)
+    assert first_of_media_group('def', now=1002)
+    # Expired entries are pruned, so a reused id counts as new.
+    assert first_of_media_group('abc', now=1100)
+
+
+def test_searchable():
+    empty = SimpleNamespace(photo=None, video=None, animation=None, document=None)
+    assert searchable(empty) is None
+    photo = SimpleNamespace(photo=[SimpleNamespace(file_id='small'), SimpleNamespace(file_id='large')],
+                            video=None, animation=None, document=None)
+    assert searchable(photo) == ('image', 'large')
+    video_doc = SimpleNamespace(photo=None, video=None, animation=None,
+                                document=SimpleNamespace(file_id='v', mime_type='video/mp4'))
+    assert searchable(video_doc) == ('video', 'v')
+    pdf = SimpleNamespace(photo=None, video=None, animation=None,
+                          document=SimpleNamespace(file_id='p', mime_type='application/pdf'))
+    assert searchable(pdf) is None
+
+
+if __name__ == '__main__':
+    import inspect
+
+    for name, fn in sorted(globals().items()):
+        # Tests with fixtures (e.g. monkeypatch) only run under pytest.
+        if name.startswith('test_') and callable(fn) and not inspect.signature(fn).parameters:
+            fn()
+            print(f'{name}: ok')

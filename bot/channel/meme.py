@@ -46,10 +46,9 @@ async def post_text_meme_nx(update: Update, _: CallbackContext):
 
 
 async def repost_forward(update: Update, _: CallbackContext):
-    print(update.channel_post)
-    if update.channel_post.forward_origin.type is not MessageOrigin.CHANNEL:
-        await update.channel_post.copy(NX_MEME,
-                                       caption=await format_meme_footer(update.channel_post.caption))
+    # Footers are added by the footer bot, so the post is copied unchanged.
+    if update.channel_post.forward_origin.type != MessageOrigin.CHANNEL:
+        await update.channel_post.copy(NX_MEME)
         await update.channel_post.delete()
 
 
