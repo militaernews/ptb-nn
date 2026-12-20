@@ -75,6 +75,34 @@ def test_channel_post():
     assert channel_post(SimpleNamespace(forward_origin=None)) is None
 
 
+def test_retry_repost(monkeypatch):
+    """A retry re-searches and replies once viz has indexed the earlier copy."""
+    import asyncio
+    from types import SimpleNamespace
+
+    async def fake_search(context, route, file_id):
+        return [hit(origin=OLD)]
+
+    sent = []
+
+    class FakeMessage:
+        message_id = 5
+
+        async def reply_text(self, text, **kwargs):
+            sent.append((text, kwargs))
+
+    async def run():
+        monkeypatch.setattr(meme_repost, 'viz_search', fake_search)
+        context = SimpleNamespace(job=SimpleNamespace(data={
+            'message': FakeMessage(), 'route': 'image', 'file_id': 'f',
+            'post': (-1001482614635, 1), 'attempt': 0}))
+        await meme_repost.retry_repost(context)
+
+    asyncio.run(run())
+    assert sent[0][0] == '09 JUL 2023, 12:37'
+    assert sent[0][1]['reply_markup'].inline_keyboard[0][0].url == 'https://t.me/nyx_memes/17115'
+
+
 def test_message_url():
     assert message_url({'channel_username': 'nyx_memes', 'channel_id': -1001482614635, 'message_id': 7}) == (
         'https://t.me/nyx_memes/7')
@@ -107,7 +135,10 @@ def test_searchable():
 
 
 if __name__ == '__main__':
+    import inspect
+
     for name, fn in sorted(globals().items()):
-        if name.startswith('test_') and callable(fn):
+        # Tests with fixtures (e.g. monkeypatch) only run under pytest.
+        if name.startswith('test_') and callable(fn) and not inspect.signature(fn).parameters:
             fn()
             print(f'{name}: ok')

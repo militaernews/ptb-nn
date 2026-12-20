@@ -28,6 +28,9 @@ REPOST_GRACE = 600
 # Hash matches score 1 - distance/64 and the API falls back to CLIP similarity
 # only without one, which lands around 0.8 for unrelated memes.
 MIN_SCORE = 0.9
+# A duplicate posted seconds after its original may not be indexed yet when the
+# first search runs, so the search is repeated after these delays (in seconds).
+RETRY_DELAYS = (60, 300)
 ORIGINAL = 'Original'
 # English month names so the text reads the same whatever the server locale.
 MONTHS = ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -123,6 +126,69 @@ def repost_reply(hits: list[dict], seen_at: float,
     return posted_text(earliest), message_url(earliest)
 
 
+async def viz_search(context: CallbackContext, route: str, file_id: str) -> list[dict]:
+    media = await context.bot.get_file(file_id)
+    data = bytes(await media.download_as_bytearray())
+    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+        response = await client.post(
+            f'{VIZ_API_URL}/api/search/{route}',
+            params={'collection': COLLECTION},
+            headers={'x-api-key': VIZ_API_KEY},
+            files={'file': (f'media.{route}', data)},
+        )
+        response.raise_for_status()
+        return response.json()
+
+
+async def send_repost_reply(message: Message, reply: tuple[str, str]):
+    text, url = reply
+    # Quoting the auto-forwarded post keeps the reply attached to it as a comment.
+    await message.reply_text(
+        text,
+        do_quote=True,
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(ORIGINAL, url=url)]]),
+    )
+
+
+def log_decision(prefix: str, hits: list[dict], message_id: int, post: tuple[int, int] | None,
+                 reply: tuple[str, str] | None):
+    best = max((hit.get('score') or 0 for hit in hits), default=0)
+    earliest = earliest_link(hits)
+    logging.info(
+        f'meme repost{prefix}: {len(hits)} hits (best {best:.3f}), post {message_id}, '
+        f'origin {post}, earliest '
+        f'{earliest and (earliest.get("channel_id"), earliest.get("message_id"), earliest.get("posted_at"))}, '
+        f'reply {reply is not None}')
+
+
+def schedule_retry(context: CallbackContext, message: Message, route: str, file_id: str,
+                   post: tuple[int, int] | None, attempt: int = 0):
+    """Searches again later - viz may not have indexed the earlier copy yet."""
+    if context.job_queue is None or attempt >= len(RETRY_DELAYS):
+        return
+    context.job_queue.run_once(
+        retry_repost, RETRY_DELAYS[attempt],
+        data={'message': message, 'route': route, 'file_id': file_id,
+              'post': post, 'attempt': attempt},
+        name=f'repost_{message.message_id}_{attempt}')
+
+
+async def retry_repost(context: CallbackContext):
+    job = context.job.data
+    try:
+        hits = await viz_search(context, job['route'], job['file_id'])
+    except Exception as e:
+        logging.error(f'meme repost retry: viz search failed: {e}')
+        return
+    reply = repost_reply(hits, time.time(), post=job['post'])
+    log_decision(f' retry {job["attempt"]}', hits, job['message'].message_id, job['post'], reply)
+    if reply:
+        await send_repost_reply(job['message'], reply)
+    else:
+        schedule_retry(context, job['message'], job['route'], job['file_id'],
+                       job['post'], job['attempt'] + 1)
+
+
 async def comment_repost(update: Update, context: CallbackContext):
     message = update.message
     if message is None or not message.is_automatic_forward:
@@ -133,36 +199,18 @@ async def comment_repost(update: Update, context: CallbackContext):
     if found is None or not first_of_media_group(message.media_group_id):
         return
     route, file_id = found
-    seen_at = time.time()
     try:
-        media = await context.bot.get_file(file_id)
-        data = bytes(await media.download_as_bytearray())
-    except Exception as e:
-        logging.info(f'meme repost: could not download media: {e}')
-        return
-    try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            response = await client.post(
-                f'{VIZ_API_URL}/api/search/{route}',
-                params={'collection': COLLECTION},
-                headers={'x-api-key': VIZ_API_KEY},
-                files={'file': (f'media.{route}', data)},
-            )
-            response.raise_for_status()
-            hits = response.json()
+        hits = await viz_search(context, route, file_id)
     except Exception as e:
         logging.error(f'meme repost: viz search failed: {e}')
         return
-    reply = repost_reply(hits, seen_at, post=channel_post(message))
-    logging.info(f'meme repost: {len(hits)} hits, post {message.message_id}, reply {reply is not None}')
+    post = channel_post(message)
+    reply = repost_reply(hits, time.time(), post=post)
+    log_decision('', hits, message.message_id, post, reply)
     if reply:
-        text, url = reply
-        # Quoting the auto-forwarded post keeps the reply attached to it as a comment.
-        await message.reply_text(
-            text,
-            do_quote=True,
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(ORIGINAL, url=url)]]),
-        )
+        await send_repost_reply(message, reply)
+    elif post is not None:
+        schedule_retry(context, message, route, file_id, post)
 
 
 def register_meme_repost(app: Application):
