@@ -3,7 +3,9 @@
 import asyncio
 import html
 import logging
+import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -12,6 +14,14 @@ import yt_dlp
 from telegram import Update
 from telegram.constants import ChatAction
 from telegram.ext import CallbackContext
+
+# Optional settings (see .env):
+# - BGUTIL_POT_PROVIDER_URL: base URL of a PO-token provider; lets yt-dlp pass
+#   YouTube's "confirm you're not a bot" check without a sign-in for many videos.
+# - YT_COOKIES_FILE: Netscape-format cookies.txt from a signed-in browser, for
+#   the videos YouTube only serves to an authenticated session.
+POT_PROVIDER_URL = os.getenv('BGUTIL_POT_PROVIDER_URL', '')
+COOKIES_FILE = os.getenv('YT_COOKIES_FILE', '')
 
 # Group 1 is the video id, e.g. https://youtu.be/dQw4w9WgXcQ -> dQw4w9WgXcQ.
 YT_PATTERN = re.compile(
@@ -30,8 +40,8 @@ def video_url(text: str) -> str | None:
     return f'https://www.youtube.com/watch?v={match.group(1)}'
 
 
-def download(url: str, directory: str) -> tuple[Path, dict]:
-    """Downloads the video into directory and returns its file and yt-dlp info."""
+def download_options(directory: str) -> dict:
+    """The yt-dlp options for downloading into directory."""
     options = {
         'outtmpl': f'{directory}/%(id)s.%(ext)s',
         'noplaylist': True,
@@ -46,7 +56,23 @@ def download(url: str, directory: str) -> tuple[Path, dict]:
                    'b[filesize<48M]/bv*+ba/b'),
         'max_filesize': MAX_FILESIZE,
     }
-    with yt_dlp.YoutubeDL(options) as ydl:
+    if POT_PROVIDER_URL:
+        options['extractor_args'] = {
+            'youtubepot-bgutilhttp': {'base_url': [POT_PROVIDER_URL]},
+        }
+    if COOKIES_FILE and os.path.exists(COOKIES_FILE):
+        # yt-dlp writes its cookie jar back to the file on exit, which can
+        # silently drop session cookies over repeated runs. Use a throwaway
+        # copy so the original file never changes.
+        cookies_copy = os.path.join(directory, '.cookies.txt')
+        shutil.copyfile(COOKIES_FILE, cookies_copy)
+        options['cookiefile'] = cookies_copy
+    return options
+
+
+def download(url: str, directory: str) -> tuple[Path, dict]:
+    """Downloads the video into directory and returns its file and yt-dlp info."""
+    with yt_dlp.YoutubeDL(download_options(directory)) as ydl:
         info = ydl.extract_info(url, download=True)
     path = Path(info['requested_downloads'][0]['filepath'])
     if not path.exists():
@@ -70,7 +96,8 @@ async def get_youtube_video(update: Update, context: CallbackContext):
             path, info = await asyncio.to_thread(download, url, directory)
         except Exception as e:
             logging.error(f'youtube download: {e}')
-            await status.edit_text('Could not download that video.')
+            reason = ' YouTube asks for a sign-in.' if 'Sign in to confirm' in str(e) else ''
+            await status.edit_text(f'Could not download that video.{reason}')
             return
         title = html.escape(info.get('title') or 'Video')
         uploader = html.escape(info.get('uploader') or '')

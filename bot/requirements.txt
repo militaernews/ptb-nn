@@ -8,7 +8,8 @@ python-dotenv==1.2.1
 numpy==2.3.4
 httpx==0.28.1
 pytube==15.0.0
-yt-dlp==2025.10.22
+yt-dlp==2026.12.12
+bgutil-ytdlp-pot-provider==2.0.2
 imageio-ffmpeg==0.8.2
 #youtube_dl # pip install --upgrade --force-reinstall "git+https://github.com/ytdl-org/youtube-dl.git"
 Pillow==12.0.0

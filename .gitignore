@@ -166,3 +166,5 @@ loss.png
 field.png
 vid
 bot/*.png
+# yt-dlp cookie jars
+cookies.txt
