@@ -54,8 +54,9 @@ def test_repost_reply():
     seen_at = 1766_000_000.0  # 2025-12-17
     stamp = lambda ago: datetime.fromtimestamp(seen_at - ago, timezone.utc).isoformat()
     assert repost_reply([], seen_at) is None
-    # An old sighting is a repost: the reply carries its date and link.
-    assert repost_reply([hit()], seen_at) == ('09 JUL 2023, 12:37', 'https://t.me/nyx_memes/17115')
+    # An old sighting is a repost: the reply says so and carries the date and link.
+    assert repost_reply([hit()], seen_at) == (
+        '<b>Repost</b> · 09 JUL 2023, 12:37', 'https://t.me/nyx_memes/17115')
     # Without the post's id, a near-simultaneous sighting may be the post itself.
     assert repost_reply([hit(origin=FRESH)], seen_at) is None
     assert repost_reply([hit(origin=stamp(300))], seen_at) is None  # within the grace
@@ -99,7 +100,7 @@ def test_retry_repost(monkeypatch):
         await meme_repost.retry_repost(context)
 
     asyncio.run(run())
-    assert sent[0][0] == '09 JUL 2023, 12:37'
+    assert sent[0][0] == '<b>Repost</b> · 09 JUL 2023, 12:37'
     assert sent[0][1]['reply_markup'].inline_keyboard[0][0].url == 'https://t.me/nyx_memes/17115'
 
 

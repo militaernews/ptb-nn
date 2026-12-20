@@ -31,6 +31,7 @@ MIN_SCORE = 0.9
 # A duplicate posted seconds after its original may not be indexed yet when the
 # first search runs, so the search is repeated after these delays (in seconds).
 RETRY_DELAYS = (60, 300)
+LABEL = 'Repost'
 ORIGINAL = 'Original'
 # English month names so the text reads the same whatever the server locale.
 MONTHS = ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -123,7 +124,7 @@ def repost_reply(hits: list[dict], seen_at: float,
         return None
     if post is None and seen_at - posted_at(earliest).timestamp() <= REPOST_GRACE:
         return None
-    return posted_text(earliest), message_url(earliest)
+    return f'<b>{LABEL}</b> · {posted_text(earliest)}', message_url(earliest)
 
 
 async def viz_search(context: CallbackContext, route: str, file_id: str) -> list[dict]:
