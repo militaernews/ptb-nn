@@ -7,8 +7,10 @@ new post already exists in viz's "memes" collection, the bot replies there.
 The earliest sighting of a hit tells whether the media was already posted: the
 auto-forward carries the channel post's id, so a hit on that very post is the
 post itself (viz indexed it in the meantime) and is ignored - any other, older
-sighting is a repost. Only without that id a sighting has to predate the post
-by REPOST_GRACE to count.
+sighting is a repost. Only sightings in the memes channel itself count: source
+and backup channels hold the same media with earlier timestamps, and matching
+them would call every curated meme a repost. Only without that id a sighting
+has to predate the post by REPOST_GRACE to count.
 """
 
 import logging
@@ -19,15 +21,17 @@ import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, MessageOriginChannel, Update
 from telegram.ext import Application, CallbackContext, MessageHandler, filters
 
-from bot.settings.config import NX_MEME_GROUP, VIZ_API_KEY, VIZ_API_URL
+from bot.settings.config import NX_MEME, NX_MEME_GROUP, VIZ_API_KEY, VIZ_API_URL
 
 # viz collection the memes channel is ingested into.
 COLLECTION = 'memes'
 # A sighting younger than this may be the post itself, not an earlier repost.
 REPOST_GRACE = 600
-# Hash matches score 1 - distance/64 and the API falls back to CLIP similarity
-# only without one, which lands around 0.8 for unrelated memes.
-MIN_SCORE = 0.9
+# viz scores a hash match as 1 - hamming_distance/64 and a CLIP neighbour as
+# cosine similarity. Only scores on that grid are a real media match - a meme
+# that merely looks similar must not count as a repost.
+HASH_BITS = 64
+MAX_HASH_DISTANCE = 4
 # A duplicate posted seconds after its original may not be indexed yet when the
 # first search runs, so the search is repeated after these delays (in seconds).
 RETRY_DELAYS = (60, 300)
@@ -81,13 +85,26 @@ def channel_post(message: Message) -> tuple[int, int] | None:
     return None
 
 
-def earliest_link(hits: list[dict], exclude: tuple[int, int] | None = None) -> dict | None:
-    """The oldest post among every hit's origin and backup links, minus exclude."""
+def hash_match(score: float) -> bool:
+    """True when the score is a perceptual-hash match, not a CLIP neighbour."""
+    steps = round(score * HASH_BITS)
+    return (HASH_BITS - steps) <= MAX_HASH_DISTANCE and abs(score - steps / HASH_BITS) < 1e-6
+
+
+def earliest_link(hits: list[dict], exclude: tuple[int, int] | None = None,
+                  channel_id: int | None = None) -> dict | None:
+    """The oldest post among every hit's origin and backup links, minus exclude.
+
+    With channel_id, only sightings of that channel count: the memes collection
+    also holds source and backup channels, and their copy of the same media
+    predates the post - matching them would call every curated meme a repost.
+    """
     links = [
         link
         for hit in hits
         for link in (hit.get('origin'), hit.get('backup'))
-        if link and link.get('posted_at') and hit.get('score', 1) >= MIN_SCORE
+        if link and link.get('posted_at') and hash_match(hit.get('score', 1))
+        and (channel_id is None or link.get('channel_id') == channel_id)
     ]
     if exclude is not None:
         links = [link for link in links
@@ -119,7 +136,7 @@ def repost_reply(hits: list[dict], seen_at: float,
     is exactly a duplicate. Without it, a sighting younger than REPOST_GRACE
     may be the post itself (viz indexed it in the meantime).
     """
-    earliest = earliest_link(hits, exclude=post)
+    earliest = earliest_link(hits, exclude=post, channel_id=NX_MEME)
     if earliest is None:
         return None
     if post is None and seen_at - posted_at(earliest).timestamp() <= REPOST_GRACE:
@@ -154,7 +171,7 @@ async def send_repost_reply(message: Message, reply: tuple[str, str]):
 def log_decision(prefix: str, hits: list[dict], message_id: int, post: tuple[int, int] | None,
                  reply: tuple[str, str] | None):
     best = max((hit.get('score') or 0 for hit in hits), default=0)
-    earliest = earliest_link(hits)
+    earliest = earliest_link(hits, channel_id=NX_MEME)
     logging.info(
         f'meme repost{prefix}: {len(hits)} hits (best {best:.3f}), post {message_id}, '
         f'origin {post}, earliest '

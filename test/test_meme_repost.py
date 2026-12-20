@@ -23,12 +23,20 @@ FRESH = '2026-12-19T22:00:00Z'
 POST = (-1001482614635, 17115)
 
 
-def hit(score=0.99, origin=OLD, backup=None, username='nyx_memes', message_id=17115):
+def hit(score=1.0, origin=OLD, backup=None, username='nyx_memes', message_id=17115):
     link = lambda posted: None if posted is None else {
         'channel_id': -1001482614635, 'channel_username': username,
         'message_id': message_id, 'posted_at': posted
     }
     return {'item_id': 1, 'thumb_url': '', 'score': score, 'origin': link(origin), 'backup': link(backup)}
+
+
+def test_hash_match():
+    from bot.channel.meme_repost import hash_match
+    assert hash_match(1.0)  # exact hash
+    assert hash_match(1 - 2 / 64)  # a near duplicate (re-encoded)
+    assert not hash_match(1 - 6 / 64)  # too far apart
+    assert not hash_match(0.96)  # a CLIP cosine, not on the hash grid
 
 
 def test_earliest_link():
@@ -41,6 +49,20 @@ def test_earliest_link():
     assert earliest_link([hit()], exclude=POST) is None
     assert earliest_link([hit(), hit(origin='2024-01-01T00:00:00Z', message_id=99)],
                          exclude=POST)['posted_at'] == '2024-01-01T00:00:00Z'
+
+
+def test_other_channels_do_not_count_as_reposts():
+    """Source and backup channels hold the same media with earlier timestamps."""
+    source = hit(origin='2024-01-01T00:00:00Z')
+    source['origin'].update(channel_id=-1001175848329, message_id=31706, channel_username='source')
+
+    assert earliest_link([source], channel_id=-1001482614635) is None
+    # The bot no longer calls a new post a repost because of the source copy.
+    assert repost_reply([source], 1766_000_000.0, post=(-1001482614635, 1)) is None
+    # A sighting in the memes channel itself still counts.
+    own = hit(origin='2025-01-01T00:00:00Z', message_id=40053)
+    assert repost_reply([source, own], 1766_000_000.0, post=(-1001482614635, 1)) == (
+        '<b>Repost</b> · 01 JAN 2025, 00:00', 'https://t.me/nyx_memes/40053')
 
 
 def test_posted_text():
