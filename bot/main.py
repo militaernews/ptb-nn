@@ -21,6 +21,7 @@ from bot.group.bingo import bingo_field, reset_bingo
 from bot.group.command import admin, inline_query, report_user, register_commands
 from bot.group.dictionary import handle_other_chats
 from bot.group.permissions import register_permissions
+from bot.group.paywall import register_paywall
 from bot.group.warnings import register_warnings
 from bot.group.youtubedownload import YT_PATTERN, get_youtube_video
 from bot.private.advertisement import register_advertisement
@@ -86,6 +87,7 @@ def register_handlers(app: Application):
         handle_twitter))
     register_advertisement(app)
     register_commands(app)
+    register_paywall(app)
     register_warnings(app)
     register_permissions(app)
 

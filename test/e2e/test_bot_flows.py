@@ -310,3 +310,19 @@ def test_setup_sets_menu_texts_and_avatar(app, bot, process_updates):
     assert 'meme' in names and 'cmd' in names
     assert bot.sent('setMyDescription') and bot.sent('setMyShortDescription')
     assert bot.sent('sendPhoto')
+
+
+def test_paywall_links(app, bot, process_updates):
+    process_updates(app, bot.make_update(message=command(
+        '/paywall https://example.com/artikel', chat_id=GROUP, chat_type='supergroup')))
+
+    sent = bot.sent('sendMessage')[-1]
+    assert 'archive.ph/newest/https://example.com/artikel' in sent['text']
+    urls = [button.url for row in sent['reply_markup'].inline_keyboard for button in row]
+    assert 'https://web.archive.org/web/https://example.com/artikel' in urls
+
+
+def test_paywall_usage_without_url(app, bot, process_updates):
+    process_updates(app, bot.make_update(
+        message=command('/paywall', chat_id=GROUP, chat_type='supergroup')))
+    assert 'Benutzung: /paywall' in bot.sent('sendMessage')[-1]['text']

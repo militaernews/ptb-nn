@@ -29,6 +29,7 @@ GENERAL_COMMANDS = [
     ("vs", "Verfassungsschutz"),
     ("front", "An die Front!"),
     ("meme", "Meme im Archiv suchen"),
+    ("paywall", "Paywall-Link umgehen"),
     ("warns", "Verwarnungen anzeigen"),
     ("bullshit", "Bullshitpost des Monats einsenden"),
     ("settings", "Einstellungen für Einreichungen"),
