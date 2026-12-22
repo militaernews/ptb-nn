@@ -28,4 +28,5 @@ def test_paywall_links_build_every_service():
     assert links['Wayback Machine'] == f'https://web.archive.org/web/{url}'
     src = parse_qs(urlparse(links['removepaywall']).query)['src'][0]
     assert src == url
+    assert links['smry.ai'] == f'https://smry.ai/{url}'
     assert links['Jina Reader'] == f'https://r.jina.ai/{url}'

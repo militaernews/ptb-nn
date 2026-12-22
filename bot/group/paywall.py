@@ -17,6 +17,7 @@ SERVICES = (
     ('archive.today', 'https://archive.ph/newest/{url}'),
     ('Wayback Machine', 'https://web.archive.org/web/{url}'),
     ('removepaywall', 'https://www.removepaywall.com/search?src={query}'),
+    ('smry.ai', 'https://smry.ai/{url}'),
     ('Jina Reader', 'https://r.jina.ai/{url}'),
 )
 
