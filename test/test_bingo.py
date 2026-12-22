@@ -3,13 +3,18 @@
 Run with `PYTHONPATH=. python test/test_bingo.py` - no bot token or network needed.
 """
 
+import random
 from unittest.mock import patch
 
 from bot.group import bingo
-from bot.group.bingo import CELL, GRID, INK, PAPER, RED, _cell, create_svg
+from bot.group.bingo import INK, PAPER, RED, _cell, create_svg
 
 FIELD = [[{'text': f'Begriff {x}-{y}', 'checked': (x + y) % 4 == 0}
           for y in range(bingo.field_size)] for x in range(bingo.field_size)]
+
+
+def cell(entry):
+    return _cell(0, 0, 472, 240, entry, random.Random(0))
 
 
 def render(field):
@@ -19,49 +24,59 @@ def render(field):
 
 
 def test_cell_single_word():
-    cell = _cell(0, 0, 472, 240, {'text': 'Schwurbler', 'checked': False})
-    assert '<tspan x="236" text-anchor="middle">Schwurbler</tspan>' in cell
-    assert 'y="120"' in cell
-    assert f'fill="{INK}"' in cell
-    assert f'<rect x="0" y="0" width="472" height="240" fill="{CELL}" stroke="{GRID}"' in cell
-    assert '<circle' not in cell
+    svg = cell({'text': 'Schwurbler', 'checked': False})
+    assert '<tspan x="236" text-anchor="middle">Schwurbler</tspan>' in svg
+    assert 'y="120"' in svg
+    assert f'fill="{INK}"' in svg
+    assert '<circle' not in svg
+    # Slight hand-marked rotation and offset around the text.
+    assert 'rotate(' in svg and 'translate(' in svg
 
 
 def test_cell_checked_is_daubed():
-    cell = _cell(0, 0, 472, 240, {'text': 'Nazi', 'checked': True})
-    # A translucent red dauber blot over the still readable word.
-    assert f'<circle cx="236" cy="120" r="86" fill="{RED}" fill-opacity="0.4"/>' in cell
-    assert f'stroke="{RED}"' in cell
-    assert f'fill="{INK}"' in cell
+    svg = cell({'text': 'Nazi', 'checked': True})
+    # An irregular red blot instead of a perfect circle, with splatters.
+    assert svg.count(f'fill="{RED}"') >= 3
+    assert f'stroke="{RED}"' in svg
+    assert svg.count('<circle') > 4
 
 
 def test_cell_word_layouts():
-    two = _cell(0, 0, 472, 240, {'text': 'böse NATO', 'checked': False})
+    two = cell({'text': 'böse NATO', 'checked': False})
     assert 'y="96"' in two
     assert two.index('>NATO<') < two.index('>böse<')  # second word sits below the first
     assert 'dy="1em"' in two and 'dy="-1em"' in two
 
     # Underscores are word separators only after the split on spaces.
-    assert '>böse NATO<' in _cell(0, 0, 472, 240, {'text': 'böse_NATO', 'checked': False})
+    assert '>böse NATO<' in cell({'text': 'böse_NATO', 'checked': False})
 
-    three = _cell(0, 0, 472, 240, {'text': 'Man muss verhandeln', 'checked': False})
+    three = cell({'text': 'Man muss verhandeln', 'checked': False})
     assert three.index('>muss<') < three.index('>verhandeln<') < three.index('>Man<')
     assert 'dy="-2em"' in three
 
-    too_long = _cell(0, 0, 472, 240, {'text': 'a b c d', 'checked': False})
+    too_long = cell({'text': 'a b c d', 'checked': False})
     assert 'TOO LONG' in too_long
 
 
 def test_create_svg_is_flat():
     svg = render(FIELD)
-    # One root <svg>; every cell is a plain <g>, not a nested viewport (which
+    # One root <svg>; every cell is plain groups, not a nested viewport (which
     # resvg renders as a full layer and made the card 5x slower).
     assert svg.count('<svg') == 1
-    assert svg.count('<g transform="translate(') == 1 + bingo.field_size ** 2
+    assert svg.count('<g transform="translate(') == 1 + 2 * bingo.field_size ** 2
     assert 'scale(' in svg
     assert svg.strip().endswith('</svg>')
     assert "width='2460'" in svg and "height='1460'" in svg
     assert f'fill="{PAPER}"' in svg
+
+
+def test_create_svg_hand_drawn():
+    svg = render(FIELD)
+    # The grid is made of wobbly hand-drawn paths, not rects.
+    assert svg.count('<path d="M') > 20
+    assert '<rect x="0" y="0" width="2360"' not in svg
+    # Paper mottling: many faint specks.
+    assert svg.count('fill="#8a7a55"') > 100
 
 
 def test_create_svg_header_and_footer():

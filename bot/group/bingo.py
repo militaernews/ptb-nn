@@ -1,5 +1,6 @@
 import datetime
 import logging
+import math
 import random
 import re
 from typing import List, Union, Dict
@@ -165,20 +166,87 @@ def set_checked(text, fields):
 
 
 PAPER = '#f4eddc'
-CELL = '#fffdf6'
 INK = '#241f1a'
 GRID = '#2b2620'
 RED = '#c43227'
+MOTTLE = '#8a7a55'
+
+# Fixed seed: the sheet's imperfections are stable between renders instead of
+# flickering on every /bingo.
+TEXTURE_SEED = 1337
 
 
-def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, bool]]) -> str:
+def _wobble_points(x1: float, y1: float, x2: float, y2: float, rng: random.Random,
+                   step: float = 220, jitter: float = 1.1) -> list:
+    """Points along a hand-drawn line that stray a little off the straight one."""
+    length = math.hypot(x2 - x1, y2 - y1)
+    count = max(2, int(length / step) + 1)
+    points = []
+    for i in range(count + 1):
+        t = i / count
+        x = x1 + (x2 - x1) * t
+        y = y1 + (y2 - y1) * t
+        if 0 < i < count:
+            x += rng.uniform(-jitter, jitter)
+            y += rng.uniform(-jitter, jitter)
+        points.append(f'{x:.1f} {y:.1f}')
+    return points
+
+
+def _wobble(x1: float, y1: float, x2: float, y2: float, rng: random.Random) -> str:
+    return 'M' + ' L'.join(_wobble_points(x1, y1, x2, y2, rng))
+
+
+def _wobbly_rect(x: float, y: float, width: float, height: float, rng: random.Random) -> str:
+    points = []
+    for x1, y1, x2, y2 in ((x, y, x + width, y), (x + width, y, x + width, y + height),
+                          (x + width, y + height, x, y + height), (x, y + height, x, y)):
+        segment = _wobble_points(x1, y1, x2, y2, rng)
+        points += segment if not points else segment[1:]
+    return 'M' + ' L'.join(points)
+
+
+def _paper(rng: random.Random, width: int, height: int) -> str:
+    """The sheet itself: paper warmed up with specks, fibres and stains."""
+    parts = [f'<rect width="{width}" height="{height}" fill="{PAPER}"/>']
+    for _ in range(160):
+        parts.append(f'<circle cx="{rng.uniform(0, width):.0f}" cy="{rng.uniform(0, height):.0f}" '
+                     f'r="{rng.uniform(0.6, 2.2):.1f}" fill="{MOTTLE}" fill-opacity="{rng.uniform(0.04, 0.1):.2f}"/>')
+    for _ in range(36):
+        x, y = rng.uniform(0, width), rng.uniform(0, height)
+        parts.append(f'<path d="M{x:.0f} {y:.0f} l{rng.uniform(-16, 16):.0f} {rng.uniform(-16, 16):.0f}" '
+                     f'stroke="{MOTTLE}" stroke-opacity="0.08" stroke-width="0.8"/>')
+    for _ in range(3):
+        parts.append(f'<ellipse cx="{rng.uniform(0, width):.0f}" cy="{rng.uniform(0, height):.0f}" '
+                     f'rx="{rng.uniform(60, 200):.0f}" ry="{rng.uniform(40, 140):.0f}" '
+                     f'fill="{MOTTLE}" fill-opacity="0.025"/>')
+    return ''.join(parts)
+
+
+def _daub(center_x: float, center_y: float, rng: random.Random) -> str:
+    """A red dauber blot: overlapping blobs, a soft rim and a few splatters."""
+    parts = [f'<circle cx="{center_x + dx:g}" cy="{center_y + dy:g}" r="{r}" fill="{RED}" fill-opacity="{opacity}"/>'
+             for dx, dy, r, opacity in ((-6, 4, 82, 0.24), (8, -5, 72, 0.24), (2, 8, 60, 0.22))]
+    parts.append(f'<circle cx="{center_x:g}" cy="{center_y:g}" r="86" fill="none" '
+                 f'stroke="{RED}" stroke-opacity="0.5" stroke-width="5"/>')
+    for _ in range(6):
+        angle = rng.uniform(0, 2 * math.pi)
+        distance = rng.uniform(88, 112)
+        parts.append(f'<circle cx="{center_x + math.cos(angle) * distance:.0f}" '
+                     f'cy="{center_y + math.sin(angle) * distance * 0.7:.0f}" '
+                     f'r="{rng.uniform(1.5, 5):.1f}" fill="{RED}" fill-opacity="{rng.uniform(0.2, 0.45):.2f}"/>')
+    return ''.join(parts)
+
+
+def _cell(x: float, y: float, width: float, height: float,
+          entry: Dict[str, Union[str, bool]], rng: random.Random) -> str:
     """One bingo cell at (x, y) as plain elements.
 
     A cell used to be a nested <svg> viewport, but resvg renders every nested
     viewport as its own full layer - the 26 viewports made the card over 5x
     slower. The percentages of the old viewport are resolved to absolute values
-    here, and the cell is a square paper square with an ink grid line. A found
-    entry gets a red dauber blot over it, like a marked paper card.
+    here. Text and dauber get a tiny rotation and offset so the card reads as
+    hand-marked paper instead of a plotter output.
     """
     words = [word.replace("_", " ") for word in entry["text"].split(" ")]
     center = width / 2
@@ -199,17 +267,16 @@ def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, b
         y_attr = f'y="{height / 2:g}"'
         spans = f'<tspan x="{center:g}" text-anchor="middle">TOO LONG</tspan>'
 
-    dab = ''
-    if entry["checked"]:
-        dab = (f'<circle cx="{center:g}" cy="{height / 2:g}" r="86" fill="{RED}" fill-opacity="0.4"/>'
-               f'<circle cx="{center:g}" cy="{height / 2:g}" r="86" fill="none" '
-               f'stroke="{RED}" stroke-opacity="0.75" stroke-width="7"/>')
+    dab = _daub(center, height / 2, rng) if entry["checked"] else ''
 
     return f"""
         <g transform="translate({x},{y})">
-        <rect x="0" y="0" width="{width}" height="{height}" fill="{CELL}" stroke="{GRID}" stroke-width="2"/>
+        <g transform="rotate({rng.uniform(-0.4, 0.4):.2f} {center:g} {height / 2:g})">
+        <g transform="translate({rng.uniform(-2, 2):.1f} {rng.uniform(-1.5, 1.5):.1f})">
         <text font-size="48px" font-family="Arial" dominant-baseline="central" fill="{INK}" {y_attr}>{spans}</text>
+        </g>
         {dab}
+        </g>
         </g>"""
 
 
@@ -223,9 +290,8 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
 
     line_width = 2
     line_half = line_width // 2
+    width_treshold = int((canvas_width - (field_size * line_width)) / field_size + line_width)
     height_treshold = int((canvas_height - (field_size * line_width)) / field_size + line_width)
-    width_treshold = int((canvas_width - (
-            field_size * line_width)) / field_size + line_width)
 
     # The field used to sit in a nested <svg width=2360 height=1200 x=49 y=170
     # viewBox='-1 -1 2361 1201'>. Reproduce that viewport's preserveAspectRatio
@@ -234,13 +300,27 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     field_x = border_distance - line_half + (canvas_width - (canvas_width + line_half) * scale) / 2 + line_half * scale
     field_y = 170 + (canvas_height - (canvas_height + line_half) * scale) / 2 + line_half * scale
 
+    rng = random.Random(TEXTURE_SEED)
     stamp = datetime.datetime.now().strftime("%d.%m.%Y, %H:%M")
 
-    # A classic card has its BINGO letters spread over the columns.
-    letters = ''.join(
-        f'<text x="{field_x + (column + 0.5) * width_treshold * scale:.0f}" y="112" text-anchor="middle" '
-        f'font-family="Impact" font-size="84px" fill="{RED}">{letter}</text>'
-        for column, letter in enumerate('BINGO'))
+    # The grid is printed by hand: each column and row boundary strays a couple
+    # of pixels from its ideal position, and the lines between them wobble.
+    xs = [0.0] + [column * width_treshold + rng.uniform(-2.5, 2.5) for column in range(1, field_size)] + [canvas_width]
+    ys = [0.0] + [row * height_treshold + rng.uniform(-2.5, 2.5) for row in range(1, field_size)] + [canvas_height]
+
+    # A classic card has its BINGO letters spread over the columns, each one stamped.
+    letters = ''
+    for column, letter in enumerate('BINGO'):
+        x = field_x + (xs[column] + xs[column + 1]) / 2 * scale
+        letters += (f'<g transform="rotate({rng.uniform(-3, 3):.1f} {x:.0f} 106)">'
+                    f'<text x="{x:.0f}" y="{106 + rng.uniform(-4, 4):.0f}" text-anchor="middle" opacity="{rng.uniform(0.82, 1):.2f}" '
+                    f'font-family="Impact" font-size="{rng.uniform(80, 88):.0f}px" fill="{RED}">{letter}</text></g>')
+
+    frame = ''
+    for x, y, width, height, stroke in ((24, 24, all_width - 48, all_height - 48, 5),
+                                       (36, 36, all_width - 72, all_height - 72, 1.6)):
+        frame += (f'<path d="{_wobbly_rect(x, y, width, height, rng)}" fill="none" '
+                  f'stroke="{INK}" stroke-width="{stroke}" stroke-opacity="0.9"/>')
 
     svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
     <svg
@@ -249,9 +329,8 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
        viewBox='0 0 {all_width} {all_height}'
        version='1.1'
        xmlns='http://www.w3.org/2000/svg'>
-    <rect width="100%" height="100%" fill="{PAPER}"/>
-    <rect x="24" y="24" width="{all_width - 48}" height="{all_height - 48}" fill="none" stroke="{INK}" stroke-width="5"/>
-    <rect x="36" y="36" width="{all_width - 72}" height="{all_height - 72}" fill="none" stroke="{INK}" stroke-width="1.5"/>
+    {_paper(rng, all_width, all_height)}
+    {frame}
     {letters}
     <text x="{all_width / 2:g}" y="152" text-anchor="middle" font-family="Arial" font-size="22px" letter-spacing="6" fill="{INK}" fill-opacity="0.7">UKRAINE-BINGO</text>
     """
@@ -262,10 +341,21 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
 
     for column in range(field_size):
         for row in range(field_size):
-            svg_field += _cell(column * width_treshold, row * height_treshold,
-                               width_treshold, height_treshold, field[column][row])
+            svg_field += _cell(xs[column], ys[row], xs[column + 1] - xs[column],
+                               ys[row + 1] - ys[row], field[column][row], rng)
 
-    svg_field += f'<rect x="0" y="0" width="{canvas_width}" height="{canvas_height}" fill="none" stroke="{GRID}" stroke-width="5"/>'
+    for x in xs:
+        svg_field += (f'<path d="{_wobble(x, ys[0], x, ys[-1], rng)}" fill="none" stroke="{GRID}" '
+                      f'stroke-width="{rng.uniform(2.1, 2.7):.1f}" stroke-opacity="{rng.uniform(0.75, 0.92):.2f}" stroke-linecap="round"/>')
+    for y in ys:
+        svg_field += (f'<path d="{_wobble(xs[0], y, xs[-1], y, rng)}" fill="none" stroke="{GRID}" '
+                      f'stroke-width="{rng.uniform(2.1, 2.7):.1f}" stroke-opacity="{rng.uniform(0.75, 0.92):.2f}" stroke-linecap="round"/>')
+
+    # The card's edge is a heavier rule than the inner grid.
+    svg_field += (f'<path d="{_wobble(xs[0], ys[0], xs[-1], ys[0], rng)}" fill="none" stroke="{GRID}" stroke-width="5"/>'
+                  f'<path d="{_wobble(xs[-1], ys[0], xs[-1], ys[-1], rng)}" fill="none" stroke="{GRID}" stroke-width="5"/>'
+                  f'<path d="{_wobble(xs[-1], ys[-1], xs[0], ys[-1], rng)}" fill="none" stroke="{GRID}" stroke-width="5"/>'
+                  f'<path d="{_wobble(xs[0], ys[-1], xs[0], ys[0], rng)}" fill="none" stroke="{GRID}" stroke-width="5"/>')
     svg_field += "</g>"
 
     svg += svg_field
@@ -278,7 +368,9 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     </g>"""
 
     svg += f"""
-    <text x="{all_width / 2:g}" y="1410" text-anchor="middle" font-family="Arial" font-size="20px" letter-spacing="2" fill="{INK}" fill-opacity="0.55">ZULETZT AKTUALISIERT · {stamp}</text>
+    <g transform="rotate(-1 {all_width / 2:g} 1410)">
+       <text x="{all_width / 2:g}" y="1410" text-anchor="middle" font-family="Arial" font-size="20px" letter-spacing="2" fill="{INK}" fill-opacity="0.55">ZULETZT AKTUALISIERT · {stamp}</text>
+    </g>
     </svg>"""
 
     export_svg(svg, "field")
@@ -306,7 +398,7 @@ async def handle_bingo(update: Update, context: CallbackContext):
         with open("field.png", "rb") as f:
             msg = await update.message.reply_photo(photo=f,
                                                    caption=f"<b>BINGO! 🥳</b>"
-                                                           f"\n\n{mention_html(update.message.from_user.id, update.message.from_user.first_name)} hat den letzten Begriff beigetragen. Die erratenen Begriffe sind gelb eingefärbt."
+                                                           f"\n\n{mention_html(update.message.from_user.id, update.message.from_user.first_name)} hat den letzten Begriff beigetragen. Die erratenen Begriffe sind rot markiert."
                                                            f"\n\nEine neue Runde beginnt..."
                                                            f"\n{FOOTER}")
             await msg.pin()
