@@ -123,13 +123,44 @@ def _extract(entry: dict) -> Dict[str, int]:
     return result
 
 
+SAND = '#e8e1bc'
+PAPER = '#ffffff'
+INK = '#111111'
+MUSTARD = '#ddb93c'
+YELLOW = '#f5c83a'
+RED = '#e5484d'
+BLUE = '#4fa8d8'
+FONT = 'Baloo 2'
+
+# Irregular, hand-cut corner radii - the ww3-sv sticker look never uses equal corners.
+RADII = ((16, 9, 15, 8), (10, 17, 8, 14), (14, 8, 17, 10), (9, 15, 10, 16))
+
+
+def _sticker_path(x: float, y: float, width: float, height: float, radii) -> str:
+    tl, tr, br, bl = radii
+    return (f'M{x + tl},{y} H{x + width - tr} A{tr},{tr} 0 0 1 {x + width},{y + tr} '
+            f'V{y + height - br} A{br},{br} 0 0 1 {x + width - br},{y + height} '
+            f'H{x + bl} A{bl},{bl} 0 0 1 {x},{y + height - bl} '
+            f'V{y + tl} A{tl},{tl} 0 0 1 {x + tl},{y} Z')
+
+
+def _sticker(x: float, y: float, width: float, height: float, fill: str,
+             radii=(16, 9, 15, 8), shadow: int = 5, tilt: float = 0) -> str:
+    """A paper card with an ink outline, a hard offset shadow and an optional tilt."""
+    path = _sticker_path(x, y, width, height, radii)
+    shadow_path = _sticker_path(x + shadow, y + shadow, width, height, radii)
+    transform = ''
+    if tilt:
+        transform = f' transform="rotate({tilt} {x + width / 2:g} {y + height / 2:g})"'
+    return (f'<g{transform}><path d="{shadow_path}" fill="{INK}"/>'
+            f'<path d="{path}" fill="{fill}" stroke="{INK}" stroke-width="3"/></g>')
+
+
 def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: str):
     field_size = 2
     all_width = 1400
     margin = 24
-
-    heading_size = 42
-    heading_space = margin * 2.5 + heading_size
+    heading_space = 162
 
     items = list(chunks(total_losses, field_size))
     row_count = len(items)
@@ -137,97 +168,69 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
     height_cell = 160
     all_height = row_count * (margin + height_cell) + heading_space
 
-    new_color = "#e8cc00"
-    heading_color = "#ffffff"
-    loss_color = "#ffffff"
-    description_color = "#ffffff"
-    background_color = "#000000"
-
     svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
 <svg
        width='{all_width}'
        height='{all_height}'
        viewBox='0 0 {all_width} {all_height}'
        version='1.1'
-       xmlns='http://www.w3.org/2000/svg'
-       xmlns:svg='http://www.w3.org/2000/svg'>
+       xmlns='http://www.w3.org/2000/svg'>
 
 <defs>
-   <linearGradient id="lgrad" x1="0%" y1="50%" x2="100%" y2="50%" >
-
-
-     <stop offset="0%" style="stop-color:rgb(5,45,31);stop-opacity:1.00" />
-          <stop offset="100%" style="stop-color:rgb(184, 73, 39);stop-opacity:1.00" />
-
-    </linearGradient>
+    <pattern id="hazard" width="22" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(25)">
+        <rect width="11" height="9" fill="{MUSTARD}"/>
+        <rect x="11" width="11" height="9" fill="{INK}"/>
+    </pattern>
+    <pattern id="grain" width="18" height="18" patternUnits="userSpaceOnUse">
+        <circle cx="1" cy="1" r="1" fill="{INK}" fill-opacity="0.05"/>
+    </pattern>
 </defs>
 
-<style>
-    text {{
-      font-family:Arial,sans-serif;
-       fill:#ffffff;
-     }}
-</style>
+<rect width="100%" height="100%" fill='{SAND}'/>
+<rect width="100%" height="100%" fill="url(#grain)"/>
+<rect x="0" y="0" width="100%" height="14" fill="url(#hazard)"/>
+<rect x="0" y="14" width="100%" height="3" fill="{INK}"/>
 
-<rect width="100%" height="100%"   fill='{background_color}'/>
-        <text
-            x="50%"
-            y="{heading_size + margin}"
-            text-anchor="middle"
-            fill="{heading_color}"
-            style="font-size:{heading_size}px;font-family:Impact;">Verluste Russlands laut Verteidigungsministerium Ukraine - {day}</text>
+{_sticker(margin, 34, 620, 76, PAPER, radii=(14, 8, 16, 10), tilt=-1.2)}
+<text x="{margin + 24}" y="84" font-family="{FONT}" font-weight="bold" font-size="44px" fill="{INK}">RUSSLAND · VERLUSTE</text>
+
+{_sticker(all_width - margin - 216, 42, 216, 56, MUSTARD, radii=(9, 14, 8, 12), shadow=4, tilt=1.4)}
+<text x="{all_width - margin - 108}" y="80" text-anchor="middle" font-family="{FONT}" font-weight="bold" font-size="28px" fill="{INK}">{day}</text>
+
+<text x="{margin + 6}" y="140" font-family="{FONT}" font-size="22px" fill="{INK}" fill-opacity="0.7">laut Verteidigungsministerium der Ukraine</text>
     """
 
-    logging.info("------")
-
     for y, item in enumerate(items):
-        logging.info(f"items :: {item}")
-
         for x, (k, v) in enumerate(item.items()):
+            left = x * width_cell + (x + 1) * margin
+            top = y * (height_cell + margin) + heading_space
+            tilt = 0.7 if (x + y) % 2 else -0.7
+
+            if new_losses[k] > 0:
+                delta = f'<tspan dx="10" font-size="28px" fill="{RED}">+{format_number(new_losses[k])}</tspan>'
+            elif new_losses[k] < 0:  # correcting a too high value
+                delta = f'<tspan dx="10" font-size="28px" fill="{BLUE}">{format_number(new_losses[k])}</tspan>'
+            else:
+                delta = ''
+
+            svg += _sticker(left, top, width_cell, height_cell, PAPER,
+                            radii=RADII[(x + y) % len(RADII)], tilt=tilt)
+
             svg += f"""
-        <rect
-            width='{width_cell}'
-            height='{height_cell}'
-            x='{x * width_cell + (x + 1) * margin}'
-            y="{(y * height_cell) + y * margin + heading_space}"
-            paint-order="fill"
-            rx="16"
-            fill="url(#lgrad)"
-          />
-
-        <text
-            x="{x * width_cell + (x + 2) * margin}"
-            y="{(y * height_cell) + (y + 2.2) * margin + heading_space}"
-            text-anchor="start"
-            dominant-baseline="central"
-            style="font-size:58px;font-family:Impact;"
-            fill="{loss_color}">{format_number(v)}<tspan """
-
-            if new_losses[k] != 0:
-                svg += f"fill='{new_color}'> +{format_number(new_losses[k])}</tspan><tspan "
-
-            svg += f"""dy="1.5em"
-            text-anchor="start"
-            fill="{description_color}"
-            x="{x * width_cell + (x + 2) * margin}"
-   style="font-size:42px;font-family:Arial;">{LOSS_DESCRIPTIONS[k]}</tspan>
-        </text>"""
+        <text x="{left + 28}" y="{top + 68}" font-family="{FONT}" font-weight="bold" font-size="56px" fill="{INK}">{format_number(v)}{delta}</text>
+        <text x="{left + 28}" y="{top + 114}" font-family="{FONT}" font-size="26px" fill="{INK}" fill-opacity="0.65">{LOSS_DESCRIPTIONS[k]}</text>"""
 
             if k in LOSS_STOCKPILE and LOSS_STOCKPILE[k] != 0:
                 percentage = f"{v * 100 / LOSS_STOCKPILE[k]:.2f}".replace(".", ",")
-                svg += f"""<text x="{(x + 1) * width_cell + x * margin}" y="{y * height_cell + (y + 2) * margin + heading_space}"
-                 text-anchor="end" style="font-size:36px;font-family:Impact;" fill="#D3D3D3" dominant-baseline="text-top">{percentage}%</text>"""
+                pod_x = left + width_cell - 132
+                svg += f"""
+        <g transform="rotate(-1.5 {pod_x + 52:g} {top + 36})">
+            <rect x="{pod_x + 3}" y="{top + 19}" width="104" height="38" rx="9" fill="{INK}"/>
+            <rect x="{pod_x}" y="{top + 16}" width="104" height="38" rx="9" fill="{YELLOW}" stroke="{INK}" stroke-width="2"/>
+            <text x="{pod_x + 52}" y="{top + 43}" text-anchor="middle" font-family="{FONT}" font-weight="bold" font-size="24px" fill="{INK}">{percentage}%</text>
+        </g>"""
 
     svg += """
-
-    <g transform="translate(50%, 50%)">
-       <text
-            text-anchor="middle"
-            transform="rotate(-45)"
-            font-size="72"
-            fill-opacity="0.1"
-            fill="#a1ffff" >@Ukraine_Russland_Krieg_2022</text>
-    </g>
 
 </svg>"""
 
