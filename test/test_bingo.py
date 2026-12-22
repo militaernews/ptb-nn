@@ -84,7 +84,8 @@ def test_create_svg_header_and_footer():
     for letter in 'BINGO':
         assert f'>{letter}</text>' in svg
     assert 'UKRAINE-BINGO' in svg
-    assert 'ZULETZT AKTUALISIERT ·' in svg
+    # The timestamp is written letter by letter, so only single characters match.
+    assert '>z</text>' in svg and '>·</text>' in svg
 
 
 def test_create_svg_stamps_a_win():

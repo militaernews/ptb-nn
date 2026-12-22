@@ -7,10 +7,12 @@ from typing import List, Union, Dict
 
 import numpy
 from dotenv import load_dotenv
+from PIL import ImageFont
 from telegram import Update
 from telegram.ext import CallbackContext
 from telegram.helpers import mention_html
 
+from bot.settings.config import RES_PATH
 from bot.settings.constant import FOOTER
 from bot.util.helper import export_svg
 
@@ -166,14 +168,19 @@ def set_checked(text, fields):
 
 
 PAPER = '#f4eddc'
+DESK = '#cfc29b'
 INK = '#241f1a'
 GRID = '#2b2620'
 RED = '#c43227'
 MOTTLE = '#8a7a55'
+TAPE = '#ddb93c'
+HAND = 'Baloo 2'
 
 # Fixed seed: the sheet's imperfections are stable between renders instead of
 # flickering on every /bingo.
 TEXTURE_SEED = 1337
+
+_HAND_FONT = ImageFont.truetype(f'{RES_PATH}/fonts/baloo2-400.ttf', 22)
 
 
 def _wobble_points(x1: float, y1: float, x2: float, y2: float, rng: random.Random,
@@ -206,20 +213,87 @@ def _wobbly_rect(x: float, y: float, width: float, height: float, rng: random.Ra
     return 'M' + ' L'.join(points)
 
 
-def _paper(rng: random.Random, width: int, height: int) -> str:
-    """The sheet itself: paper warmed up with specks, fibres and stains."""
-    parts = [f'<rect width="{width}" height="{height}" fill="{PAPER}"/>']
+def _torn_path(x: float, y: float, width: float, height: float, rng: random.Random,
+               step: float = 34, nick: float = 4.5) -> str:
+    """A closed path with a torn-paper edge: small jitter and the odd deeper rip."""
+    points = []
+
+    def edge(x1, y1, x2, y2):
+        length = math.hypot(x2 - x1, y2 - y1)
+        count = max(2, int(length / step))
+        nx, ny = -(y2 - y1) / length, (x2 - x1) / length
+        for i in range(count):
+            t = i / count
+            offset = rng.uniform(-nick, nick)
+            if rng.random() < 0.07:
+                offset -= rng.uniform(4, 9)
+            points.append(f'{x1 + (x2 - x1) * t + nx * offset:.1f} {y1 + (y2 - y1) * t + ny * offset:.1f}')
+
+    edge(x, y, x + width, y)
+    edge(x + width, y, x + width, y + height)
+    edge(x + width, y + height, x, y + height)
+    edge(x, y + height, x, y)
+    return 'M' + ' L'.join(points) + ' Z'
+
+
+def _paper(rng: random.Random, left: float, top: float, width: float, height: float) -> str:
+    """Paper mottling inside the sheet: specks, fibres and stains."""
+    parts = []
     for _ in range(160):
-        parts.append(f'<circle cx="{rng.uniform(0, width):.0f}" cy="{rng.uniform(0, height):.0f}" '
+        parts.append(f'<circle cx="{rng.uniform(left, left + width):.0f}" '
+                     f'cy="{rng.uniform(top, top + height):.0f}" '
                      f'r="{rng.uniform(0.6, 2.2):.1f}" fill="{MOTTLE}" fill-opacity="{rng.uniform(0.04, 0.1):.2f}"/>')
     for _ in range(36):
-        x, y = rng.uniform(0, width), rng.uniform(0, height)
+        x, y = rng.uniform(left, left + width), rng.uniform(top, top + height)
         parts.append(f'<path d="M{x:.0f} {y:.0f} l{rng.uniform(-16, 16):.0f} {rng.uniform(-16, 16):.0f}" '
                      f'stroke="{MOTTLE}" stroke-opacity="0.08" stroke-width="0.8"/>')
     for _ in range(3):
-        parts.append(f'<ellipse cx="{rng.uniform(0, width):.0f}" cy="{rng.uniform(0, height):.0f}" '
+        parts.append(f'<ellipse cx="{rng.uniform(left, left + width):.0f}" '
+                     f'cy="{rng.uniform(top, top + height):.0f}" '
                      f'rx="{rng.uniform(60, 200):.0f}" ry="{rng.uniform(40, 140):.0f}" '
                      f'fill="{MOTTLE}" fill-opacity="0.025"/>')
+    return ''.join(parts)
+
+
+def _coffee_ring(cx: float, cy: float, rng: random.Random) -> str:
+    """The faded ring a cup leaves on a sheet that has been lying around."""
+    radius = rng.uniform(100, 120)
+    return (f'<circle cx="{cx}" cy="{cy}" r="{radius:.0f}" fill="none" '
+            f'stroke="#8a6b3f" stroke-opacity="0.05" stroke-width="{rng.uniform(9, 14):.0f}"/>'
+            f'<path d="M{cx - radius} {cy} A{radius} {radius} 0 0 1 {cx + radius * 0.6:.0f} {cy - radius * 0.8:.0f}" '
+            f'fill="none" stroke="#8a6b3f" stroke-opacity="0.04" stroke-width="4"/>')
+
+
+def _tape(x: float, y: float, width: float, height: float, rng: random.Random, angle: float) -> str:
+    """A strip of masking tape with torn ends, holding the sheet down."""
+    points = []
+    for i in range(6):
+        points.append((x + width * i / 5, y + rng.uniform(-1.2, 1.2)))
+    for i in range(1, 4):
+        points.append((x + width + rng.uniform(-4, 4), y + height * i / 3))
+    for i in range(5, -1, -1):
+        points.append((x + width * i / 5, y + height + rng.uniform(-1.2, 1.2)))
+    for i in range(2, 0, -1):
+        points.append((x + rng.uniform(-4, 4), y + height * i / 3))
+    path = 'M' + ' L'.join(f'{px:.1f} {py:.1f}' for px, py in points) + ' Z'
+    return (f'<g transform="rotate({angle} {x + width / 2:g} {y + height / 2:g})">'
+            f'<path d="{path}" fill="{TAPE}" fill-opacity="0.88"/>'
+            f'<path d="{path}" fill="none" stroke="{INK}" stroke-opacity="0.14" stroke-width="1"/></g>')
+
+
+def _handwrite(text: str, x: float, y: float, size: int, fill: str, opacity: float,
+               rng: random.Random, anchor: str = 'start') -> str:
+    """Letter-by-letter text with a wobble, as if written with a pen."""
+    font = ImageFont.truetype(f'{RES_PATH}/fonts/baloo2-400.ttf', size)
+    if anchor == 'middle':
+        x -= font.getlength(text) / 2
+    parts = []
+    cursor = x
+    for char in text:
+        parts.append(f'<text x="{cursor:.1f}" y="{y + rng.uniform(-1.3, 1.3):.1f}" '
+                     f'transform="rotate({rng.uniform(-5, 5):.1f} {cursor:.1f} {y:g})" '
+                     f'font-family="{HAND}" font-size="{size}px" fill="{fill}" fill-opacity="{opacity}">{char}</text>')
+        cursor += font.getlength(char) * rng.uniform(0.97, 1.03)
     return ''.join(parts)
 
 
@@ -271,9 +345,9 @@ def _cell(x: float, y: float, width: float, height: float,
 
     return f"""
         <g transform="translate({x},{y})">
-        <g transform="rotate({rng.uniform(-0.4, 0.4):.2f} {center:g} {height / 2:g})">
-        <g transform="translate({rng.uniform(-2, 2):.1f} {rng.uniform(-1.5, 1.5):.1f})">
-        <text font-size="48px" font-family="Arial" dominant-baseline="central" fill="{INK}" {y_attr}>{spans}</text>
+        <g transform="rotate({rng.uniform(-0.5, 0.5):.2f} {center:g} {height / 2:g})">
+        <g transform="translate({rng.uniform(-2.5, 2.5):.1f} {rng.uniform(-2, 2):.1f})">
+        <text font-size="{rng.uniform(45, 48):.0f}px" font-family="{HAND}" dominant-baseline="central" fill="{INK}" fill-opacity="{rng.uniform(0.86, 1):.2f}" {y_attr}>{spans}</text>
         </g>
         {dab}
         </g>
@@ -308,19 +382,33 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     xs = [0.0] + [column * width_treshold + rng.uniform(-2.5, 2.5) for column in range(1, field_size)] + [canvas_width]
     ys = [0.0] + [row * height_treshold + rng.uniform(-2.5, 2.5) for row in range(1, field_size)] + [canvas_height]
 
-    # A classic card has its BINGO letters spread over the columns, each one stamped.
+    # A classic card has its BINGO letters spread over the columns, each one
+    # stamped - with a faint double print, as if the press slipped.
     letters = ''
     for column, letter in enumerate('BINGO'):
         x = field_x + (xs[column] + xs[column + 1]) / 2 * scale
-        letters += (f'<g transform="rotate({rng.uniform(-3, 3):.1f} {x:.0f} 106)">'
-                    f'<text x="{x:.0f}" y="{106 + rng.uniform(-4, 4):.0f}" text-anchor="middle" opacity="{rng.uniform(0.82, 1):.2f}" '
-                    f'font-family="Impact" font-size="{rng.uniform(80, 88):.0f}px" fill="{RED}">{letter}</text></g>')
+        angle = rng.uniform(-3, 3)
+        y = 106 + rng.uniform(-4, 4)
+        size = rng.uniform(80, 88)
+        letters += (f'<g transform="rotate({angle:.1f} {x:.0f} 106)">'
+                    f'<text x="{x + rng.uniform(1.5, 3):.0f}" y="{y + rng.uniform(1.5, 3):.0f}" text-anchor="middle" opacity="0.15" '
+                    f'font-family="Impact" font-size="{size:.0f}px" fill="{RED}">{letter}</text>'
+                    f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="middle" opacity="{rng.uniform(0.82, 1):.2f}" '
+                    f'font-family="Impact" font-size="{size:.0f}px" fill="{RED}">{letter}</text></g>')
 
     frame = ''
     for x, y, width, height, stroke in ((24, 24, all_width - 48, all_height - 48, 5),
                                        (36, 36, all_width - 72, all_height - 72, 1.6)):
         frame += (f'<path d="{_wobbly_rect(x, y, width, height, rng)}" fill="none" '
                   f'stroke="{INK}" stroke-width="{stroke}" stroke-opacity="0.9"/>')
+
+    sheet_x, sheet_y = 12, 12
+    sheet_width, sheet_height = all_width - 24, all_height - 24
+    sheet = (f'<path d="{_torn_path(sheet_x, sheet_y, sheet_width, sheet_height, rng)}" fill="{PAPER}"/>'
+             + _paper(rng, sheet_x + 20, sheet_y + 20, sheet_width - 40, sheet_height - 40)
+             + _coffee_ring(all_width - 300, all_height - 260, rng))
+    tape = (_tape(sheet_x + 40, sheet_y - 8, 190, 46, rng, -6)
+            + _tape(sheet_x + sheet_width - 230, sheet_y + sheet_height - 38, 190, 46, rng, -4))
 
     svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
     <svg
@@ -329,10 +417,13 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
        viewBox='0 0 {all_width} {all_height}'
        version='1.1'
        xmlns='http://www.w3.org/2000/svg'>
-    {_paper(rng, all_width, all_height)}
+    <rect width="100%" height="100%" fill="{DESK}"/>
+    <g transform="rotate(-0.3 {all_width / 2:g} {all_height / 2:g})">
+    {sheet}
+    {tape}
     {frame}
     {letters}
-    <text x="{all_width / 2:g}" y="152" text-anchor="middle" font-family="Arial" font-size="22px" letter-spacing="6" fill="{INK}" fill-opacity="0.7">UKRAINE-BINGO</text>
+    <text x="{all_width / 2:g}" y="152" text-anchor="middle" font-family="{HAND}" font-size="24px" letter-spacing="6" fill="{INK}" fill-opacity="0.7">UKRAINE-BINGO</text>
     """
 
     svg_field = f"""
@@ -368,8 +459,7 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     </g>"""
 
     svg += f"""
-    <g transform="rotate(-1 {all_width / 2:g} 1410)">
-       <text x="{all_width / 2:g}" y="1410" text-anchor="middle" font-family="Arial" font-size="20px" letter-spacing="2" fill="{INK}" fill-opacity="0.55">ZULETZT AKTUALISIERT · {stamp}</text>
+    {_handwrite(f'zuletzt aktualisiert · {stamp}', all_width / 2, 1408, 22, INK, 0.6, rng, anchor='middle')}
     </g>
     </svg>"""
 
