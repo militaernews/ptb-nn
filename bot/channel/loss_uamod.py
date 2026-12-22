@@ -123,12 +123,12 @@ def _extract(entry: dict) -> Dict[str, int]:
     return result
 
 
-SAND = '#e8e1bc'
-PAPER = '#ffffff'
-INK = '#111111'
+NIGHT = '#0e1628'
+PAPER = '#1b2b4b'
+INK = '#f2ecda'
+SHADOW = '#060b17'
 MUSTARD = '#ddb93c'
-YELLOW = '#f5c83a'
-RED = '#e5484d'
+RED = '#ee6a70'
 BLUE = '#4fa8d8'
 FONT = 'Baloo 2'
 
@@ -145,22 +145,23 @@ def _sticker_path(x: float, y: float, width: float, height: float, radii) -> str
 
 
 def _sticker(x: float, y: float, width: float, height: float, fill: str,
-             radii=(16, 9, 15, 8), shadow: int = 5, tilt: float = 0) -> str:
-    """A paper card with an ink outline, a hard offset shadow and an optional tilt."""
+             radii=(16, 9, 15, 8), shadow: int = 5, tilt: float = 0,
+             stroke_opacity: float = 1) -> str:
+    """A card with an ink outline, a hard offset shadow and an optional tilt."""
     path = _sticker_path(x, y, width, height, radii)
     shadow_path = _sticker_path(x + shadow, y + shadow, width, height, radii)
     transform = ''
     if tilt:
         transform = f' transform="rotate({tilt} {x + width / 2:g} {y + height / 2:g})"'
-    return (f'<g{transform}><path d="{shadow_path}" fill="{INK}"/>'
-            f'<path d="{path}" fill="{fill}" stroke="{INK}" stroke-width="3"/></g>')
+    return (f'<g{transform}><path d="{shadow_path}" fill="{SHADOW}"/>'
+            f'<path d="{path}" fill="{fill}" stroke="{INK}" stroke-opacity="{stroke_opacity}" stroke-width="3"/></g>')
 
 
 def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: str):
     field_size = 2
     all_width = 1400
     margin = 24
-    heading_space = 162
+    heading_space = 140
 
     items = list(chunks(total_losses, field_size))
     row_count = len(items)
@@ -177,34 +178,24 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
        xmlns='http://www.w3.org/2000/svg'>
 
 <defs>
-    <pattern id="hazard" width="22" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(25)">
-        <rect width="11" height="9" fill="{MUSTARD}"/>
-        <rect x="11" width="11" height="9" fill="{INK}"/>
-    </pattern>
     <pattern id="grain" width="18" height="18" patternUnits="userSpaceOnUse">
-        <circle cx="1" cy="1" r="1" fill="{INK}" fill-opacity="0.05"/>
+        <circle cx="1" cy="1" r="1" fill="{INK}" fill-opacity="0.035"/>
     </pattern>
 </defs>
 
-<rect width="100%" height="100%" fill='{SAND}'/>
+<rect width="100%" height="100%" fill='{NIGHT}'/>
 <rect width="100%" height="100%" fill="url(#grain)"/>
-<rect x="0" y="0" width="100%" height="14" fill="url(#hazard)"/>
-<rect x="0" y="14" width="100%" height="3" fill="{INK}"/>
 
-{_sticker(margin, 34, 620, 76, PAPER, radii=(14, 8, 16, 10), tilt=-1.2)}
-<text x="{margin + 24}" y="84" font-family="{FONT}" font-weight="bold" font-size="44px" fill="{INK}">RUSSLAND · VERLUSTE</text>
-
-{_sticker(all_width - margin - 216, 42, 216, 56, MUSTARD, radii=(9, 14, 8, 12), shadow=4, tilt=1.4)}
-<text x="{all_width - margin - 108}" y="80" text-anchor="middle" font-family="{FONT}" font-weight="bold" font-size="28px" fill="{INK}">{day}</text>
-
-<text x="{margin + 6}" y="140" font-family="{FONT}" font-size="22px" fill="{INK}" fill-opacity="0.7">laut Verteidigungsministerium der Ukraine</text>
+<text x="{margin + 6}" y="72" font-family="{FONT}" font-weight="bold" font-size="44px" fill="{INK}">RUSSLAND · VERLUSTE</text>
+<text x="{margin + 6}" y="108" font-family="{FONT}" font-size="22px" fill="{INK}" fill-opacity="0.6">laut Verteidigungsministerium der Ukraine</text>
+<text x="{all_width - margin - 6}" y="72" text-anchor="end" font-family="{FONT}" font-weight="bold" font-size="30px" fill="{MUSTARD}">{day}</text>
     """
 
     for y, item in enumerate(items):
         for x, (k, v) in enumerate(item.items()):
             left = x * width_cell + (x + 1) * margin
             top = y * (height_cell + margin) + heading_space
-            tilt = 0.7 if (x + y) % 2 else -0.7
+            tilt = 0.35 if (x + y) % 2 else -0.35
 
             if new_losses[k] > 0:
                 delta = f'<tspan dx="10" font-size="28px" fill="{RED}">+{format_number(new_losses[k])}</tspan>'
@@ -214,21 +205,18 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
                 delta = ''
 
             svg += _sticker(left, top, width_cell, height_cell, PAPER,
-                            radii=RADII[(x + y) % len(RADII)], tilt=tilt)
+                            radii=RADII[(x + y) % len(RADII)], tilt=tilt, stroke_opacity=0.55)
 
             svg += f"""
         <text x="{left + 28}" y="{top + 68}" font-family="{FONT}" font-weight="bold" font-size="56px" fill="{INK}">{format_number(v)}{delta}</text>
-        <text x="{left + 28}" y="{top + 114}" font-family="{FONT}" font-size="26px" fill="{INK}" fill-opacity="0.65">{LOSS_DESCRIPTIONS[k]}</text>"""
+        <text x="{left + 28}" y="{top + 114}" font-family="{FONT}" font-size="26px" fill="{INK}" fill-opacity="0.6">{LOSS_DESCRIPTIONS[k]}</text>"""
 
             if k in LOSS_STOCKPILE and LOSS_STOCKPILE[k] != 0:
                 percentage = f"{v * 100 / LOSS_STOCKPILE[k]:.2f}".replace(".", ",")
                 pod_x = left + width_cell - 132
                 svg += f"""
-        <g transform="rotate(-1.5 {pod_x + 52:g} {top + 36})">
-            <rect x="{pod_x + 3}" y="{top + 19}" width="104" height="38" rx="9" fill="{INK}"/>
-            <rect x="{pod_x}" y="{top + 16}" width="104" height="38" rx="9" fill="{YELLOW}" stroke="{INK}" stroke-width="2"/>
-            <text x="{pod_x + 52}" y="{top + 43}" text-anchor="middle" font-family="{FONT}" font-weight="bold" font-size="24px" fill="{INK}">{percentage}%</text>
-        </g>"""
+        <rect x="{pod_x}" y="{top + 16}" width="104" height="38" rx="10" fill="none" stroke="{INK}" stroke-opacity="0.3" stroke-width="2"/>
+        <text x="{pod_x + 52}" y="{top + 43}" text-anchor="middle" font-family="{FONT}" font-weight="bold" font-size="24px" fill="{MUSTARD}">{percentage}%</text>"""
 
     svg += """
 
