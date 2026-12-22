@@ -3,6 +3,7 @@ import os
 import time
 from typing import Final
 
+from PIL import ImageFont
 from resvg_py import svg_to_bytes
 from telegram import Update, User
 from telegram.constants import ChatType
@@ -97,6 +98,25 @@ def export_svg(svg: str, filename: str):
 
     with open(f"{filename}.png", 'wb') as f:
         f.write(encoded)
+
+
+def handwrite(text: str, x: float, y: float, size: int, fill: str, opacity: float,
+              rng, anchor: str = 'start') -> str:
+    """SVG text written letter by letter with a pen-like wobble."""
+    font = ImageFont.truetype(f'{RES_PATH}/fonts/baloo2-400.ttf', size)
+    if anchor == 'middle':
+        x -= font.getlength(text) / 2
+    elif anchor == 'end':
+        x -= font.getlength(text)
+    parts = []
+    cursor = x
+    for char in text:
+        parts.append(f'<text x="{cursor:.1f}" y="{y + rng.uniform(-1.3, 1.3):.1f}" '
+                     f'transform="rotate({rng.uniform(-5, 5):.1f} {cursor:.1f} {y:g})" '
+                     f'font-family="Baloo 2" font-size="{size}px" fill="{fill}" '
+                     f'fill-opacity="{opacity}">{char}</text>')
+        cursor += font.getlength(char) * rng.uniform(0.97, 1.03)
+    return ''.join(parts)
 
 
 def read_file(path: str) -> str:

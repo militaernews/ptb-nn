@@ -1,5 +1,7 @@
 import datetime
 import logging
+import math
+import random
 from itertools import islice
 from statistics import median
 from typing import Dict, List, Optional
@@ -9,7 +11,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from bot.settings.config import CHANNEL_UA_RU
-from bot.util.helper import export_svg
+from bot.util.helper import export_svg, handwrite
 
 # Daily Russian equipment/personnel losses compiled from official Ukrainian
 # Ministry of Defence reports (mod.gov.ua) - each entry's "sourceUri" links
@@ -164,6 +166,58 @@ def _icon(key: str, x: float, y: float, size: float = 24) -> str:
             f'stroke-linejoin="round">{paths}</g>')
 
 
+TEXTURE_SEED = 1337
+
+
+def _wobble(x1: float, y1: float, x2: float, y2: float, rng: random.Random,
+            step: float = 200, jitter: float = 1.0) -> str:
+    """A hand-ruled line: a polyline whose points stray a little off the straight one."""
+    length = math.hypot(x2 - x1, y2 - y1)
+    count = max(2, int(length / step) + 1)
+    points = []
+    for i in range(count + 1):
+        t = i / count
+        x = x1 + (x2 - x1) * t
+        y = y1 + (y2 - y1) * t
+        if 0 < i < count:
+            x += rng.uniform(-jitter, jitter)
+            y += rng.uniform(-jitter, jitter)
+        points.append(f'{x:.1f} {y:.1f}')
+    return 'M' + ' L'.join(points)
+
+
+def _paper(rng: random.Random, width: float, height: float) -> str:
+    """The dark ground warmed up with specks, fibres, stains and a cup ring."""
+    parts = []
+    for _ in range(110):
+        parts.append(f'<circle cx="{rng.uniform(0, width):.0f}" cy="{rng.uniform(0, height):.0f}" '
+                     f'r="{rng.uniform(0.6, 2.2):.1f}" fill="{INK}" fill-opacity="{rng.uniform(0.015, 0.04):.3f}"/>')
+    for _ in range(30):
+        x, y = rng.uniform(0, width), rng.uniform(0, height)
+        parts.append(f'<path d="M{x:.0f} {y:.0f} l{rng.uniform(-16, 16):.0f} {rng.uniform(-16, 16):.0f}" '
+                     f'stroke="{INK}" stroke-opacity="0.04" stroke-width="0.8"/>')
+    for _ in range(3):
+        parts.append(f'<ellipse cx="{rng.uniform(0, width):.0f}" cy="{rng.uniform(0, height):.0f}" '
+                     f'rx="{rng.uniform(60, 200):.0f}" ry="{rng.uniform(40, 140):.0f}" '
+                     f'fill="{INK}" fill-opacity="0.015"/>')
+    ring_x, ring_y, ring_r = width - 300, height - 270, rng.uniform(100, 120)
+    parts.append(f'<circle cx="{ring_x}" cy="{ring_y}" r="{ring_r:.0f}" fill="none" '
+                 f'stroke="#c9a06a" stroke-opacity="0.05" stroke-width="{rng.uniform(9, 14):.0f}"/>')
+    return ''.join(parts)
+
+
+def _stamp(text: str, x: float, y: float, size: float, fill: str, rng: random.Random,
+           anchor: str = 'start') -> str:
+    """A stamped line: slightly rotated, with a faint double print behind it."""
+    angle = rng.uniform(-0.8, 0.8)
+    weight = 'bold' if size >= 30 else 'normal'
+    return (f'<g transform="rotate({angle:.2f} {x:g} {y:g})">'
+            f'<text x="{x + 2.5:.1f}" y="{y + 2:.1f}" text-anchor="{anchor}" opacity="0.18" '
+            f'font-family="{FONT}" font-weight="{weight}" font-size="{size:g}px" fill="{fill}">{text}</text>'
+            f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" opacity="{rng.uniform(0.88, 1):.2f}" '
+            f'font-family="{FONT}" font-weight="{weight}" font-size="{size:g}px" fill="{fill}">{text}</text></g>')
+
+
 def _sticker_path(x: float, y: float, width: float, height: float, radii) -> str:
     tl, tr, br, bl = radii
     return (f'M{x + tl},{y} H{x + width - tr} A{tr},{tr} 0 0 1 {x + width},{y + tr} '
@@ -197,6 +251,8 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
     height_cell = 160
     all_height = row_count * (margin + height_cell) + heading_space
 
+    rng = random.Random(TEXTURE_SEED)
+
     svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
 <svg
        width='{all_width}'
@@ -205,18 +261,12 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
        version='1.1'
        xmlns='http://www.w3.org/2000/svg'>
 
-<defs>
-    <pattern id="grain" width="18" height="18" patternUnits="userSpaceOnUse">
-        <circle cx="1" cy="1" r="1" fill="{INK}" fill-opacity="0.035"/>
-    </pattern>
-</defs>
-
 <rect width="100%" height="100%" fill='{NIGHT}'/>
-<rect width="100%" height="100%" fill="url(#grain)"/>
+{_paper(rng, all_width, all_height)}
 
-<text x="{margin + 6}" y="64" font-family="{FONT}" font-weight="bold" font-size="40px" fill="{INK}">RUSSLAND · VERLUSTE</text>
-<text x="{all_width - margin - 6}" y="64" text-anchor="end" font-family="{FONT}" font-size="26px" fill="{MUSTARD}">{day}</text>
-<path d="M{margin + 6} 84 H{all_width - margin - 6}" stroke="{INK}" stroke-opacity="0.18" stroke-width="1.5"/>
+{_stamp('RUSSLAND · VERLUSTE', margin + 6, 64, 40, INK, rng)}
+{handwrite(day, all_width - margin - 6, 64, 26, MUSTARD, 0.9, rng, anchor='end')}
+<path d="{_wobble(margin + 6, 84, all_width - margin - 6, 84, rng)}" fill="none" stroke="{INK}" stroke-opacity="0.18" stroke-width="1.5"/>
 <text x="{margin + 6}" y="110" font-family="{FONT}" font-size="20px" fill="{INK}" fill-opacity="0.5">laut Verteidigungsministerium der Ukraine</text>
     """
 

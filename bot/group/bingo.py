@@ -7,14 +7,12 @@ from typing import List, Union, Dict
 
 import numpy
 from dotenv import load_dotenv
-from PIL import ImageFont
 from telegram import Update
 from telegram.ext import CallbackContext
 from telegram.helpers import mention_html
 
-from bot.settings.config import RES_PATH
 from bot.settings.constant import FOOTER
-from bot.util.helper import export_svg
+from bot.util.helper import export_svg, handwrite
 
 load_dotenv()
 
@@ -182,8 +180,6 @@ HAND = 'Baloo 2'
 # flickering on every /bingo.
 TEXTURE_SEED = 1337
 
-_HAND_FONT = ImageFont.truetype(f'{RES_PATH}/fonts/baloo2-400.ttf', 22)
-
 
 def _wobble_points(x1: float, y1: float, x2: float, y2: float, rng: random.Random,
                    step: float = 220, jitter: float = 1.1) -> list:
@@ -281,22 +277,6 @@ def _tape(x: float, y: float, width: float, height: float, rng: random.Random, a
     return (f'<g transform="rotate({angle} {x + width / 2:g} {y + height / 2:g})">'
             f'<path d="{path}" fill="{TAPE}" fill-opacity="0.88"/>'
             f'<path d="{path}" fill="none" stroke="{INK}" stroke-opacity="0.14" stroke-width="1"/></g>')
-
-
-def _handwrite(text: str, x: float, y: float, size: int, fill: str, opacity: float,
-               rng: random.Random, anchor: str = 'start') -> str:
-    """Letter-by-letter text with a wobble, as if written with a pen."""
-    font = ImageFont.truetype(f'{RES_PATH}/fonts/baloo2-400.ttf', size)
-    if anchor == 'middle':
-        x -= font.getlength(text) / 2
-    parts = []
-    cursor = x
-    for char in text:
-        parts.append(f'<text x="{cursor:.1f}" y="{y + rng.uniform(-1.3, 1.3):.1f}" '
-                     f'transform="rotate({rng.uniform(-5, 5):.1f} {cursor:.1f} {y:g})" '
-                     f'font-family="{HAND}" font-size="{size}px" fill="{fill}" fill-opacity="{opacity}">{char}</text>')
-        cursor += font.getlength(char) * rng.uniform(0.97, 1.03)
-    return ''.join(parts)
 
 
 def _daub(center_x: float, center_y: float, rng: random.Random) -> str:
@@ -470,7 +450,7 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     </g>"""
 
     svg += f"""
-    {_handwrite(f'zuletzt aktualisiert · {stamp}', all_width / 2, 1408, 22, INK, 0.6, rng, anchor='middle')}
+    {handwrite(f'zuletzt aktualisiert · {stamp}', all_width / 2, 1408, 22, INK, 0.6, rng, anchor='middle')}
     </g>
     </svg>"""
 
