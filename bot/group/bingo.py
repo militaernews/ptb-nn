@@ -164,15 +164,11 @@ def set_checked(text, fields):
     return found
 
 
-BACKGROUND = '#0a0c10'
-CELL_BACKGROUND = '#141922'
-CELL_BORDER = '#252c38'
-TEXT = '#e9edf3'
-MUTED = '#68727f'
-ACCENT = '#2ec5ff'
-ON_ACCENT = '#06121a'
-CELL_GAP = 7
-CELL_RADIUS = 20
+PAPER = '#f4eddc'
+CELL = '#fffdf6'
+INK = '#241f1a'
+GRID = '#2b2620'
+RED = '#c43227'
 
 
 def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, bool]]) -> str:
@@ -181,21 +177,11 @@ def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, b
     A cell used to be a nested <svg> viewport, but resvg renders every nested
     viewport as its own full layer - the 26 viewports made the card over 5x
     slower. The percentages of the old viewport are resolved to absolute values
-    here, and the cell is a rounded card with a gap instead of a hard border.
+    here, and the cell is a square paper square with an ink grid line. A found
+    entry gets a red dauber blot over it, like a marked paper card.
     """
     words = [word.replace("_", " ") for word in entry["text"].split(" ")]
     center = width / 2
-    checked = entry["checked"]
-
-    if checked:
-        card = (f'<rect x="{CELL_GAP}" y="{CELL_GAP}" width="{width - 2 * CELL_GAP}" '
-                f'height="{height - 2 * CELL_GAP}" rx="{CELL_RADIUS}" fill="{ACCENT}"/>')
-        fill = ON_ACCENT
-    else:
-        card = (f'<rect x="{CELL_GAP}" y="{CELL_GAP}" width="{width - 2 * CELL_GAP}" '
-                f'height="{height - 2 * CELL_GAP}" rx="{CELL_RADIUS}" fill="{CELL_BACKGROUND}" '
-                f'stroke="{CELL_BORDER}" stroke-width="2"/>')
-        fill = TEXT
 
     if len(words) == 1:
         y_attr = f'y="{height / 2:g}"'
@@ -213,10 +199,17 @@ def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, b
         y_attr = f'y="{height / 2:g}"'
         spans = f'<tspan x="{center:g}" text-anchor="middle">TOO LONG</tspan>'
 
+    dab = ''
+    if entry["checked"]:
+        dab = (f'<circle cx="{center:g}" cy="{height / 2:g}" r="86" fill="{RED}" fill-opacity="0.4"/>'
+               f'<circle cx="{center:g}" cy="{height / 2:g}" r="86" fill="none" '
+               f'stroke="{RED}" stroke-opacity="0.75" stroke-width="7"/>')
+
     return f"""
         <g transform="translate({x},{y})">
-        {card}
-        <text font-size="48px" font-family="Arial" dominant-baseline="central" fill="{fill}" {y_attr}>{spans}</text>
+        <rect x="0" y="0" width="{width}" height="{height}" fill="{CELL}" stroke="{GRID}" stroke-width="2"/>
+        <text font-size="48px" font-family="Arial" dominant-baseline="central" fill="{INK}" {y_attr}>{spans}</text>
+        {dab}
         </g>"""
 
 
@@ -227,19 +220,6 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     canvas_width = 2360
     canvas_height = 1200
     border_distance = int((all_width - canvas_width) / 2)
-
-    stamp = datetime.datetime.now().strftime("%d.%m.%Y, %H:%M")
-
-    svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
-    <svg
-       width='{all_width}'
-       height='{all_height}'
-       viewBox='0 0 {all_width} {all_height}'
-       version='1.1'
-       xmlns='http://www.w3.org/2000/svg'>
-    <rect width="100%" height="100%" fill="{BACKGROUND}"/>
-    <text x="{all_width / 2:g}" y="116" text-anchor="middle" font-family="Arial" font-size="66px" letter-spacing="1" fill="{TEXT}">Ukraine-Bingo</text>
-    """
 
     line_width = 2
     line_half = line_width // 2
@@ -254,6 +234,28 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     field_x = border_distance - line_half + (canvas_width - (canvas_width + line_half) * scale) / 2 + line_half * scale
     field_y = 170 + (canvas_height - (canvas_height + line_half) * scale) / 2 + line_half * scale
 
+    stamp = datetime.datetime.now().strftime("%d.%m.%Y, %H:%M")
+
+    # A classic card has its BINGO letters spread over the columns.
+    letters = ''.join(
+        f'<text x="{field_x + (column + 0.5) * width_treshold * scale:.0f}" y="112" text-anchor="middle" '
+        f'font-family="Impact" font-size="84px" fill="{RED}">{letter}</text>'
+        for column, letter in enumerate('BINGO'))
+
+    svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+    <svg
+       width='{all_width}'
+       height='{all_height}'
+       viewBox='0 0 {all_width} {all_height}'
+       version='1.1'
+       xmlns='http://www.w3.org/2000/svg'>
+    <rect width="100%" height="100%" fill="{PAPER}"/>
+    <rect x="24" y="24" width="{all_width - 48}" height="{all_height - 48}" fill="none" stroke="{INK}" stroke-width="5"/>
+    <rect x="36" y="36" width="{all_width - 72}" height="{all_height - 72}" fill="none" stroke="{INK}" stroke-width="1.5"/>
+    {letters}
+    <text x="{all_width / 2:g}" y="152" text-anchor="middle" font-family="Arial" font-size="22px" letter-spacing="6" fill="{INK}" fill-opacity="0.7">UKRAINE-BINGO</text>
+    """
+
     svg_field = f"""
     <g transform="translate({field_x:.3f} {field_y:.3f}) scale({scale:.6f})">
     """
@@ -263,12 +265,20 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
             svg_field += _cell(column * width_treshold, row * height_treshold,
                                width_treshold, height_treshold, field[column][row])
 
+    svg_field += f'<rect x="0" y="0" width="{canvas_width}" height="{canvas_height}" fill="none" stroke="{GRID}" stroke-width="5"/>'
     svg_field += "</g>"
 
     svg += svg_field
 
+    if check_win(field):
+        svg += f"""
+    <g transform="translate({all_width / 2:g}, {field_y + canvas_height * scale * 0.55:.0f}) rotate(-10)" opacity="0.8">
+       <rect x="-330" y="-82" width="660" height="144" rx="10" fill="none" stroke="{RED}" stroke-width="6"/>
+       <text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="Impact" font-size="112px" letter-spacing="6" fill="{RED}">BINGO!</text>
+    </g>"""
+
     svg += f"""
-    <text x="{all_width / 2:g}" y="{all_height - 30}" text-anchor="middle" font-family="Arial" font-size="24px" letter-spacing="2" fill="{MUTED}">ZULETZT AKTUALISIERT · {stamp}</text>
+    <text x="{all_width / 2:g}" y="1410" text-anchor="middle" font-family="Arial" font-size="20px" letter-spacing="2" fill="{INK}" fill-opacity="0.55">ZULETZT AKTUALISIERT · {stamp}</text>
     </svg>"""
 
     export_svg(svg, "field")
