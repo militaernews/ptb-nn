@@ -123,13 +123,23 @@ def _extract(entry: dict) -> Dict[str, int]:
     return result
 
 
+BACKGROUND = '#0a0c10'
+CELL = '#141922'
+BORDER = '#252c38'
+TEXT = '#e9edf3'
+MUTED = '#68727f'
+ACCENT = '#2ec5ff'
+INCREASE = '#f2b134'
+CORRECTION = '#4fb8e8'
+
+
 def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: str):
     field_size = 2
     all_width = 1400
     margin = 24
 
-    heading_size = 42
-    heading_space = margin * 2.5 + heading_size
+    shadow_size = 42
+    heading_space = margin * 2.5 + shadow_size
 
     items = list(chunks(total_losses, field_size))
     row_count = len(items)
@@ -137,97 +147,47 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
     height_cell = 160
     all_height = row_count * (margin + height_cell) + heading_space
 
-    new_color = "#e8cc00"
-    heading_color = "#ffffff"
-    loss_color = "#ffffff"
-    description_color = "#ffffff"
-    background_color = "#000000"
-
     svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
 <svg
        width='{all_width}'
        height='{all_height}'
        viewBox='0 0 {all_width} {all_height}'
        version='1.1'
-       xmlns='http://www.w3.org/2000/svg'
-       xmlns:svg='http://www.w3.org/2000/svg'>
+       xmlns='http://www.w3.org/2000/svg'>
 
-<defs>
-   <linearGradient id="lgrad" x1="0%" y1="50%" x2="100%" y2="50%" >
+<rect width="100%" height="100%" fill='{BACKGROUND}'/>
 
-
-     <stop offset="0%" style="stop-color:rgb(5,45,31);stop-opacity:1.00" />
-          <stop offset="100%" style="stop-color:rgb(184, 73, 39);stop-opacity:1.00" />
-
-    </linearGradient>
-</defs>
-
-<style>
-    text {{
-      font-family:Arial,sans-serif;
-       fill:#ffffff;
-     }}
-</style>
-
-<rect width="100%" height="100%"   fill='{background_color}'/>
-        <text
-            x="50%"
-            y="{heading_size + margin}"
-            text-anchor="middle"
-            fill="{heading_color}"
-            style="font-size:{heading_size}px;font-family:Impact;">Verluste Russlands laut Verteidigungsministerium Ukraine - {day}</text>
+<text x="{margin}" y="64" font-family="Arial" font-size="44px" fill="{TEXT}">RUSSLAND · VERLUSTE</text>
+<text x="{margin}" y="96" font-family="Arial" font-size="24px" fill="{MUTED}">laut Verteidigungsministerium der Ukraine</text>
+<text x="{all_width - margin}" y="64" text-anchor="end" font-family="Arial" font-size="30px" fill="{MUTED}">{day}</text>
     """
 
-    logging.info("------")
-
     for y, item in enumerate(items):
-        logging.info(f"items :: {item}")
-
         for x, (k, v) in enumerate(item.items()):
+            left = x * width_cell + (x + 1) * margin
+            top = y * (height_cell + margin) + heading_space
+            right = left + width_cell
+
+            if new_losses[k] > 0:
+                delta = f'<tspan dx="8" font-size="30px" fill="{INCREASE}">+{format_number(new_losses[k])}</tspan>'
+            elif new_losses[k] < 0:  # correcting a too high value
+                delta = f'<tspan dx="8" font-size="30px" fill="{CORRECTION}">{format_number(new_losses[k])}</tspan>'
+            else:
+                delta = ''
+
             svg += f"""
-        <rect
-            width='{width_cell}'
-            height='{height_cell}'
-            x='{x * width_cell + (x + 1) * margin}'
-            y="{(y * height_cell) + y * margin + heading_space}"
-            paint-order="fill"
-            rx="16"
-            fill="url(#lgrad)"
-          />
+        <rect x="{left}" y="{top}" width="{width_cell}" height="{height_cell}" rx="16"
+              fill="{CELL}" stroke="{BORDER}" stroke-width="2"/>
 
-        <text
-            x="{x * width_cell + (x + 2) * margin}"
-            y="{(y * height_cell) + (y + 2.2) * margin + heading_space}"
-            text-anchor="start"
-            dominant-baseline="central"
-            style="font-size:58px;font-family:Impact;"
-            fill="{loss_color}">{format_number(v)}<tspan """
-
-            if new_losses[k] != 0:
-                svg += f"fill='{new_color}'> +{format_number(new_losses[k])}</tspan><tspan "
-
-            svg += f"""dy="1.5em"
-            text-anchor="start"
-            fill="{description_color}"
-            x="{x * width_cell + (x + 2) * margin}"
-   style="font-size:42px;font-family:Arial;">{LOSS_DESCRIPTIONS[k]}</tspan>
-        </text>"""
+        <text x="{left + 28}" y="{top + 70}" font-family="Arial" font-size="56px" fill="{TEXT}">{format_number(v)}{delta}</text>
+        <text x="{left + 28}" y="{top + 112}" font-family="Arial" font-size="28px" fill="{MUTED}">{LOSS_DESCRIPTIONS[k]}</text>"""
 
             if k in LOSS_STOCKPILE and LOSS_STOCKPILE[k] != 0:
                 percentage = f"{v * 100 / LOSS_STOCKPILE[k]:.2f}".replace(".", ",")
-                svg += f"""<text x="{(x + 1) * width_cell + x * margin}" y="{y * height_cell + (y + 2) * margin + heading_space}"
-                 text-anchor="end" style="font-size:36px;font-family:Impact;" fill="#D3D3D3" dominant-baseline="text-top">{percentage}%</text>"""
+                svg += f"""
+        <text x="{right - 24}" y="{top + 46}" text-anchor="end" font-family="Arial" font-size="26px" fill="{ACCENT}">{percentage}%</text>"""
 
-    svg += """
-
-    <g transform="translate(50%, 50%)">
-       <text
-            text-anchor="middle"
-            transform="rotate(-45)"
-            font-size="72"
-            fill-opacity="0.1"
-            fill="#a1ffff" >@Ukraine_Russland_Krieg_2022</text>
-    </g>
+    svg += f"""
 
 </svg>"""
 

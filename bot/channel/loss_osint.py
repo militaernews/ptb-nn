@@ -1,7 +1,6 @@
 import datetime
 import logging
 import re
-from itertools import islice
 from typing import Dict
 
 from pandas import read_csv, to_datetime
@@ -9,7 +8,6 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from bot.settings.config import CHANNEL_UA_RU
-from bot.settings.config import RES_PATH
 from bot.util.helper import export_svg
 
 DATA_SOURCE = r'https://docs.google.com/spreadsheets/d/1bngHbR0YPS7XH1oSA1VxoL4R34z60SJcR3NxguZM9GI/gviz/tq?tqx=out:csv&sheet=Totals'
@@ -87,112 +85,75 @@ def divide(number: int, by: int) -> float:
     return round(number / by, 2)
 
 
-def chunks(data, size):
-    return ({k: data[k] for k in islice(iter(data), i, i + size)} for i in range(0, len(data), size))
-
-
 def format_number(number):
     return f"{number:,}".replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
+BACKGROUND = '#0a0c10'
+TEXT = '#e9edf3'
+MUTED = '#68727f'
+ACCENT = '#2ec5ff'
+INCREASE = '#f2b134'
+CORRECTION = '#4fb8e8'
 
 
 def create_entry(x: int, y: int, total: int, new: int, description: str) -> str:
     if new == 0:
         new_loss = ""
     elif new > 0:
-        new_loss = f'<tspan style="fill:#ffd42a;">+{format_number(new)}</tspan>'
+        new_loss = f'<tspan dx="6" font-size="22px" style="fill:{INCREASE};">+{format_number(new)}</tspan>'
     else:  # correcting a too high value
-        new_loss = f'<tspan style="fill:#34b7eb">{format_number(new)}</tspan>'
+        new_loss = f'<tspan dx="6" font-size="22px" style="fill:{CORRECTION};">{format_number(new)}</tspan>'
 
-    return f""" 
-
-    <text style="font-size:40px;font-family:Impact;" x="{x}" y="{y}">
-{format_number(total)}{new_loss}<tspan dy="22px" x="{x}" style="font-size:20px;font-family:Arial;" >{description}</tspan></text>  """
+    return f"""
+    <text style="font-size:38px;font-family:Arial;fill:{TEXT};" x="{x}" y="{y}">
+{format_number(total)}{new_loss}<tspan dy="22px" x="{x}" style="font-size:18px;font-family:Arial;fill:{MUTED};" >{description}</tspan></text>  """
 
 
 def create_svg(total_losses: Dict[str, Dict[str, int]], new_losses: Dict[str, Dict[str, int]], day: str):
-    field_size = 4
     all_width = 1280
-    min_x = -all_width / 2
-    coat_size = 300
-    margin = 64
-    margin_y = 8
+    margin = 48
+    columns = 4
+    width_cell = (all_width - (columns + 1) * margin) / columns
 
-    heading_size = 110
-    heading_space = margin + heading_size
+    heading_end = 160
+    row_height = 96
+    rows = (len(CATEGORIES) + 1) // 2
+    all_height = heading_end + rows * row_height + margin
 
-    items = list(chunks(total_losses, field_size))
-    row_count = len(items * 2)
-    width_cell = (all_width - (field_size + 1) * margin) / field_size
-    height_cell = 90
-    all_height = (row_count - 1) * margin_y + (row_count * height_cell) + 2 * margin  # + heading_space
-
-    new_color = "#e8cc00"
-    heading_color = "#ffffff"
-    loss_color = "#ffffff"
-    description_color = "#ffffff"
-    background_color = "#be6400"
+    days = (datetime.datetime.now().date() - datetime.date(2022, 2, 25)).days
 
     svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
     <svg
        width='{all_width}'
        height='{all_height}'
-       viewBox='{min_x} 0 {all_width} {all_height}'
-       version='1.1'      
+       viewBox='0 0 {all_width} {all_height}'
+       version='1.1'
        xmlns='http://www.w3.org/2000/svg'
 >
- 
-<defs>
+<rect fill="{BACKGROUND}" height="100%" width="100%" />
 
-<linearGradient gradientTransform="rotate(-100, 0.5, 0.5)" x1="50%" y1="0%" x2="50%" y2="100%" id="gradient">
-    <stop stop-color="hsl(0, 100%, 20%)" stop-opacity="1" offset="0%"/>
-    <stop stop-color="hsl(180, 100%, 20%)" stop-opacity="1" offset="100%"/>
-</linearGradient>
+<text x="{margin}" y="64" font-family="Arial" font-size="44px" fill="{TEXT}">MATERIALVERLUSTE</text>
+<text x="{margin}" y="96" font-family="Arial" font-size="24px" fill="{MUTED}">Wöchentlich geolokalisiert · Russland &amp; Ukraine</text>
+<text x="{all_width - margin}" y="64" text-anchor="end" font-family="Arial" font-size="30px" fill="{MUTED}">{day}</text>
+<text x="{all_width - margin}" y="96" text-anchor="end" font-family="Arial" font-size="30px" fill="{ACCENT}">Tag {days}</text>
 
-<filter id="shadow" x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-  <feGaussianBlur stdDeviation="70"/>
-</filter>
-
-</defs>
-
-<style>
-    text {{
-      font-family:Arial,sans-serif;
-       fill:#ffffff;
-     }}
-</style>
- 
-<rect fill="#000" height="100%" width="100%" x="{min_x}" y="0"  />
-<rect  fill="url(#gradient)"  height="100%" width="100%" x="{min_x}" y="0" filter="url(#shadow)"  rx="8"  />
-
-<image x="{-all_width / 4 - coat_size / 2}" y="{all_height / 2 - coat_size / 2}" width="{coat_size}" height="{coat_size}"  opacity="0.12" href="{RES_PATH}/img/ru_coat.svg"/>
-
-<image x="{all_width / 4 - coat_size / 2}" y="{all_height / 2 - coat_size / 2}" width="{coat_size}" height="{coat_size}"  opacity="0.12" href="{RES_PATH}/img/ua_coat.svg" />
-
-<text x="0" y="{(48 + 24) + margin}px" style="font-size:48px;text-anchor:middle;font-family:Impact;" >{day} <tspan style="fill:#ffd42a;">// Tag {(datetime.datetime.now().date() - datetime.date(2022, 2, 25)).days}</tspan><tspan dy="1em"  x="0"  style="font-size:24px;font-family:'freesans-2',sans-serif;" >Wöchentliche geolokalisierte Materialverluste</tspan>
-</text>
+<text x="{margin}" y="{heading_end - 16}" font-family="Arial" font-size="24px" letter-spacing="6" fill="{MUTED}">RUSSLAND</text>
+<text x="{margin + 2 * width_cell + 2 * margin}" y="{heading_end - 16}" font-family="Arial" font-size="24px" letter-spacing="6" fill="{MUTED}">UKRAINE</text>
     """
 
-    logging.info("------")
-
-    half = len(CATEGORIES) // 2 + 1
-    keys = [[*CATEGORIES][:half], [False] + [*CATEGORIES][half:]]
-
-    positions = [(min_x, "RU"), (0, "UA")]
-
-    for x_offset, country in positions:
-
-        for col, outer_losses in enumerate(keys):
-            for row, loss in enumerate(outer_losses):
-                if loss is False:
-                    continue
+    for side, country in enumerate(("RU", "UA")):
+        for column in range(2):
+            for row, loss in enumerate(list(CATEGORIES)[column * rows:(column + 1) * rows]):
+                # the second column is one entry shorter; start it one row lower to center it
+                offset = 1 if column == 1 and len(CATEGORIES) % 2 else 0
                 svg += create_entry(
-                    int(col * (width_cell + margin) + x_offset + margin),
-                    int(heading_space + row * (height_cell + margin_y)),
+                    int(margin + (side * 2 + column) * (width_cell + margin)),
+                    int(heading_end + (row + offset) * row_height + 34),
                     total_losses[loss][country],
                     new_losses[loss][country],
                     CATEGORIES[loss]
                 )
-        keys.reverse()
 
     svg += "</svg>"
 
