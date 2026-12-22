@@ -35,6 +35,7 @@ def test_hash_match():
     from bot.channel.meme_repost import hash_match
     assert hash_match(1.0)  # exact hash
     assert hash_match(1 - 2 / 64)  # a near duplicate (re-encoded)
+    assert not hash_match(1 - 3 / 64)  # unrelated memes matched at 3 bits
     assert not hash_match(1 - 6 / 64)  # too far apart
     assert not hash_match(0.96)  # a CLIP cosine, not on the hash grid
 

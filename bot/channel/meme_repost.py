@@ -31,9 +31,11 @@ COLLECTION = 'memes'
 REPOST_GRACE = 600
 # viz scores a hash match as 1 - hamming_distance/64 and a CLIP neighbour as
 # cosine similarity. Only scores on that grid are a real media match - a meme
-# that merely looks similar must not count as a repost.
+# that merely looks similar must not count as a repost. Real reposts (a
+# re-upload, so re-encoded) sit within 2 bits; 3 bits already matched two
+# unrelated memes, so the radius stays tight.
 HASH_BITS = 64
-MAX_HASH_DISTANCE = 4
+MAX_HASH_DISTANCE = 2
 # A thumbnail flatter than this is a blank frame, not a meme (grayscale stddev).
 MIN_THUMB_STDDEV = 8
 # A duplicate posted seconds after its original may not be indexed yet when the
