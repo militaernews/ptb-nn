@@ -157,7 +157,7 @@ ICONS = {
     'boats': '<path d="M12 2v2m0 5.189V13m7-1V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.38 19A11.6 11.6 0 0 0 21 13l-8.188-3.639a2 2 0 0 0-1.624 0L3 13.001a11.6 11.6 0 0 0 2.81 7.76"/><path d="M2 20c.6.5 1.2 1 2.5 1c2.5 0 2.5-2 5-2c1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2c1.3 0 1.9.5 2.5 1"/>',
     'se': '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>',
     'missiles': '<path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"/><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"/>',
-    'presidents': '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="8.7" r="3.3"/><path d="M5.5 20c.4-3.2 2.3-4.8 4.9-5.3"/><path d="M18.5 20c-.4-3.2-2.3-4.8-4.9-5.3"/><path d="M10.6 14.7v1.9h2.8v-1.9"/><path d="M10.9 16.6l1.1 1.4 1.1-1.4"/><path d="M11.6 18l.4 1.7-.4.6-.4-.6z"/>',
+    'presidents': '<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="8.8" rx="3.1" ry="4.1"/><path d="M10.3 9.4h.8M12.9 9.4h.8"/><path d="M8.9 7.6c.9-.5 1.9-.8 3.1-.8s2.2.3 3.1.8"/><path d="M6.2 20.5c.4-2.6 2-4.2 4.6-4.9l1.2.7 1.2-.7c2.6.7 4.2 2.3 4.6 4.9z"/><path d="M10.8 15.9l1.2 1.5 1.2-1.5"/><path d="M11.5 17.7l.5 1.9-.5.6-.5-.6z"/>',
 }
 
 
@@ -269,7 +269,13 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
 <rect width="100%" height="100%" fill='{NIGHT}'/>
 {_paper(rng, all_width, all_height)}
 
-{_stamp('RUSSLAND · VERLUSTE', margin + 6, 64, 40, INK, rng)}
+<g transform="rotate(-3 57 50)">
+    <rect x="30" y="32" width="54" height="12" fill="#ffffff"/>
+    <rect x="30" y="44" width="54" height="12" fill="#0039a6"/>
+    <rect x="30" y="56" width="54" height="12" fill="#d52b1e"/>
+    <rect x="30" y="32" width="54" height="36" fill="none" stroke="{INK}" stroke-width="2"/>
+</g>
+{_stamp('RUSSISCHE VERLUSTE', 100, 64, 40, INK, rng)}
 {handwrite(day, all_width - margin - 6, 64, 26, MUSTARD, 0.9, rng, anchor='end')}
 <path d="{_wobble(margin + 6, 84, all_width - margin - 6, 84, rng)}" fill="none" stroke="{INK}" stroke-opacity="0.18" stroke-width="1.5"/>
 <text x="{margin + 6}" y="110" font-family="{FONT}" font-size="20px" fill="{INK}" fill-opacity="0.5">laut Verteidigungsministerium der Ukraine</text>
