@@ -172,6 +172,8 @@ DESK = '#cfc29b'
 INK = '#241f1a'
 GRID = '#2b2620'
 RED = '#c43227'
+FLAG_BLUE = '#2f6fb0'
+FLAG_YELLOW = '#e8c33a'
 MOTTLE = '#8a7a55'
 TAPE = '#ddb93c'
 HAND = 'Baloo 2'
@@ -383,7 +385,8 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     ys = [0.0] + [row * height_treshold + rng.uniform(-2.5, 2.5) for row in range(1, field_size)] + [canvas_height]
 
     # A classic card has its BINGO letters spread over the columns, each one
-    # stamped - with a faint double print, as if the press slipped.
+    # stamped in the Ukrainian blue - with a mustard ghost print, as if the
+    # press slipped.
     letters = ''
     for column, letter in enumerate('BINGO'):
         x = field_x + (xs[column] + xs[column + 1]) / 2 * scale
@@ -391,10 +394,17 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
         y = 106 + rng.uniform(-4, 4)
         size = rng.uniform(80, 88)
         letters += (f'<g transform="rotate({angle:.1f} {x:.0f} 106)">'
-                    f'<text x="{x + rng.uniform(1.5, 3):.0f}" y="{y + rng.uniform(1.5, 3):.0f}" text-anchor="middle" opacity="0.15" '
-                    f'font-family="Impact" font-size="{size:.0f}px" fill="{RED}">{letter}</text>'
+                    f'<text x="{x + rng.uniform(1.5, 3):.0f}" y="{y + rng.uniform(1.5, 3):.0f}" text-anchor="middle" opacity="0.3" '
+                    f'font-family="Impact" font-size="{size:.0f}px" fill="{FLAG_YELLOW}">{letter}</text>'
                     f'<text x="{x:.0f}" y="{y:.0f}" text-anchor="middle" opacity="{rng.uniform(0.82, 1):.2f}" '
-                    f'font-family="Impact" font-size="{size:.0f}px" fill="{RED}">{letter}</text></g>')
+                    f'font-family="Impact" font-size="{size:.0f}px" fill="{FLAG_BLUE}">{letter}</text></g>')
+
+    flag_x, flag_y = all_width - 130, 54
+    flag = (f'<g transform="rotate(-7 {flag_x + 28:g} {flag_y + 19:g})">'
+            f'<rect x="{flag_x + 3}" y="{flag_y + 3}" width="56" height="38" fill="{INK}" fill-opacity="0.18"/>'
+            f'<rect x="{flag_x}" y="{flag_y}" width="56" height="19" fill="{FLAG_BLUE}"/>'
+            f'<rect x="{flag_x}" y="{flag_y + 19}" width="56" height="19" fill="{FLAG_YELLOW}"/>'
+            f'<rect x="{flag_x}" y="{flag_y}" width="56" height="38" fill="none" stroke="{INK}" stroke-width="2"/></g>')
 
     frame = ''
     for x, y, width, height, stroke in ((24, 24, all_width - 48, all_height - 48, 5),
@@ -423,6 +433,7 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     {tape}
     {frame}
     {letters}
+    {flag}
     <text x="{all_width / 2:g}" y="152" text-anchor="middle" font-family="{HAND}" font-size="24px" letter-spacing="6" fill="{INK}" fill-opacity="0.7">UKRAINE-BINGO</text>
     """
 
@@ -454,8 +465,8 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     if check_win(field):
         svg += f"""
     <g transform="translate({all_width / 2:g}, {field_y + canvas_height * scale * 0.55:.0f}) rotate(-10)" opacity="0.8">
-       <rect x="-330" y="-82" width="660" height="144" rx="10" fill="none" stroke="{RED}" stroke-width="6"/>
-       <text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="Impact" font-size="112px" letter-spacing="6" fill="{RED}">BINGO!</text>
+       <rect x="-330" y="-82" width="660" height="144" rx="10" fill="none" stroke="{FLAG_BLUE}" stroke-width="6"/>
+       <text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="Impact" font-size="112px" letter-spacing="6" fill="{FLAG_BLUE}">BINGO!</text>
     </g>"""
 
     svg += f"""
