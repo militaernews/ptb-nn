@@ -137,22 +137,25 @@ FONT = 'Baloo 2'
 # Irregular, hand-cut corner radii - the ww3-sv sticker look never uses equal corners.
 RADII = ((16, 9, 15, 8), (10, 17, 8, 14), (14, 8, 17, 10), (9, 15, 10, 16))
 
-# Small pictogram per category, drawn on a 24x24 grid.
+# Small pictogram per category, drawn on a 24x24 grid. The outline geometry of
+# the personnel, aircraft, helicopter, drone, truck, ship, wrench and rocket
+# icons comes from Lucide (https://lucide.dev, ISC license, Copyright (c) Lucide
+# Contributors); the military categories are drawn in the same style here.
 ICONS = {
-    'personnel': '<circle cx="12" cy="6.6" r="3.3"/><path d="M4.6 21c0-4.6 3.3-7.2 7.4-7.2s7.4 2.6 7.4 7.2z"/>',
-    'tanks': '<path d="M2.5 17.5h19v3h-19z"/><path d="M4.5 17.5l1.5-4h12l1.5 4z"/><path d="M8.5 13.5v-2h6v2z"/><path d="M14.5 11.8h7.5v1.4h-7.5z"/>',
-    'apv': '<path d="M3 14.5h18v4H3z"/><path d="M4.5 14.5l3.5-5h8l3.5 5z"/><circle cx="7.5" cy="19.3" r="1.8"/><circle cx="16.5" cy="19.3" r="1.8"/>',
-    'artillery': '<circle cx="7" cy="16.5" r="3.8"/><path d="M9.5 14.5L20 4.5l2 2L11.5 17z"/><path d="M6 20.5l-3.5 1.2v-2l3.5-1.8z"/>',
-    'mlrs': '<path d="M3 19.5h18"/><path d="M4 19.5v-4.5h6.5v4.5"/><circle cx="6.5" cy="20" r="1.6"/><circle cx="14" cy="20" r="1.6"/><g transform="rotate(-18 15 13)"><rect x="10.5" y="9" width="8.5" height="6" rx="1"/><rect x="18.5" y="9.8" width="2.8" height="1.2"/><rect x="18.5" y="11.6" width="2.8" height="1.2"/><rect x="18.5" y="13.4" width="2.8" height="1.2"/></g>',
-    'aaws': '<path d="M3.5 20h17"/><path d="M6.5 20v-4h11v4z"/><path d="M10.8 16V6h2.4v10z"/><path d="M12 3l2.8 4h-5.6z"/><path d="M8 16l4-4.5 4 4.5z"/>',
-    'aircraft': '<path d="M12 2.5c.9 0 1.5 1.2 1.5 3.4v4.3l7 4.2v2.4l-7-2.1v3.9l2.4 1.9v1.6L12 21.2l-3.9.9v-1.6l2.4-1.9v-3.9l-7 2.1v-2.4l7-4.2V5.9c0-2.2.6-3.4 1.5-3.4z"/>',
-    'helicopters': '<path d="M2.5 6h19"/><path d="M12 6v3"/><path d="M6.5 9h9.5c2.2 0 4 1.7 4 3.8s-1.8 3.7-4 3.7H9c-1.9 0-3.5-1.6-3.5-3.5z"/><path d="M18.5 12.5H23"/><path d="M21 10.5v4"/><path d="M8 16.5v3M15 16.5v3"/><path d="M6 19.5h11"/>',
-    'uav': '<circle cx="12" cy="12" r="3"/><path d="M9.8 9.8L5 5M14.2 9.8L19 5M9.8 14.2L5 19M14.2 14.2L19 19"/><circle cx="4.2" cy="4.2" r="2.2"/><circle cx="19.8" cy="4.2" r="2.2"/><circle cx="4.2" cy="19.8" r="2.2"/><circle cx="19.8" cy="19.8" r="2.2"/>',
-    'vehicles': '<path d="M2.5 18.5h19"/><path d="M4 18.5V9h9v9.5"/><path d="M13 12.5h3.5l3.5 3.5v2.5"/><circle cx="7.5" cy="19.5" r="1.8"/><circle cx="17" cy="19.5" r="1.8"/>',
-    'boats': '<path d="M2.5 14.5h19l-2.5 5h-14z"/><path d="M7 14.5v-4h6v4z"/><path d="M10 10.5V5"/><path d="M10.5 5.5h5l-5 3z"/>',
-    'se': '<rect x="3.5" y="9.5" width="17" height="10" rx="2"/><path d="M9 9.5V7h6v2.5"/><path d="M3.5 14h17"/>',
-    'missiles': '<path d="M12 2.5l2.5 4.5v6h-5v-6z"/><path d="M9.5 13l-1.5 4 2.5-1.5z"/><path d="M14.5 13l1.5 4-2.5-1.5z"/><path d="M11 18.5l-1.5 3M13 18.5l1.5 3" fill="none"/>',
-    'presidents': '<circle cx="12" cy="12" r="9.6" fill="none"/><ellipse cx="12" cy="8.4" rx="3.2" ry="4"/><path d="M10.7 12.4h2.6v2h-2.6z"/><path d="M4.6 20.8c.3-3 2.3-4.8 5.1-5.4l2.3 1.3 2.3-1.3c2.8.6 4.8 2.4 5.1 5.4z"/><path d="M10.2 16.4l1.8 1.9 1.8-1.9" fill="none"/><path d="M11.4 18.3l.6 2-.6 1-.6-1z"/>',
+    'personnel': '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'tanks': '<rect x="4" y="17" width="16" height="3.5" rx="1.75"/><circle cx="8" cy="18.75" r="1"/><circle cx="12" cy="18.75" r="1"/><circle cx="16" cy="18.75" r="1"/><path d="M5.5 17l1.5-3h10l1.5 3"/><path d="M9 14v-2h5v2"/><path d="M14 12h7.5"/>',
+    'apv': '<rect x="3" y="13.5" width="18" height="4.5" rx="1.2"/><path d="M5 13.5l2.5-4h9l2.5 4"/><circle cx="7.5" cy="18.5" r="1.4"/><circle cx="16.5" cy="18.5" r="1.4"/>',
+    'artillery': '<circle cx="7" cy="16.5" r="3.5"/><path d="M9.5 14L20.5 4l1.5 1L11 16.5"/><path d="M5 20l-3 1v-1.5l3-1.5"/>',
+    'mlrs': '<path d="M3 19.5h18"/><path d="M4 19.5v-4h6.5v4"/><circle cx="6.5" cy="20" r="1.3"/><circle cx="14" cy="20" r="1.3"/><g transform="rotate(-20 16 12.5)"><rect x="11" y="9.5" width="9" height="6" rx="1"/><path d="M20 11h2.5M20 12.5h2.5M20 14h2.5"/></g>',
+    'aaws': '<path d="M3.5 20h17"/><path d="M7 20v-3.5h10V20"/><path d="M12 16.5V6"/><path d="M12 3.5l2.5 4h-5z"/><path d="M8.5 16.5l3.5-4 3.5 4"/>',
+    'aircraft': '<path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8L4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1l3 2l2 3l1-1v-3l3-2l3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2"/>',
+    'helicopters': '<path d="M11 17v4m3-18v8a2 2 0 0 0 2 2h5.865M17 17v4"/><path d="M18 17a4 4 0 0 0 4-4a8 6 0 0 0-8-6a6 5 0 0 0-6 5v3a2 2 0 0 0 2 2zM2 10v5M6 3h16M7 21h14M8 13H2"/>',
+    'uav': '<path d="M10 10L7 7m3 7l-3 3m7-7l3-3m-3 7l3 3M14.205 4.139a4 4 0 1 1 5.439 5.863M19.637 14a4 4 0 1 1-5.432 5.868M4.367 10a4 4 0 1 1 5.438-5.862m-.01 15.724a4 4 0 1 1-5.429-5.873"/><rect width="4" height="8" x="10" y="8" rx="1"/>',
+    'vehicles': '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2m10 0H9m10 0h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    'boats': '<path d="M12 2v2m0 5.189V13m7-1V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.38 19A11.6 11.6 0 0 0 21 13l-8.188-3.639a2 2 0 0 0-1.624 0L3 13.001a11.6 11.6 0 0 0 2.81 7.76"/><path d="M2 20c.6.5 1.2 1 2.5 1c2.5 0 2.5-2 5-2c1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2c1.3 0 1.9.5 2.5 1"/>',
+    'se': '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>',
+    'missiles': '<path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"/><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"/>',
+    'presidents': '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="8.7" r="3.3"/><path d="M5.5 20c.4-3.2 2.3-4.8 4.9-5.3"/><path d="M18.5 20c-.4-3.2-2.3-4.8-4.9-5.3"/><path d="M10.6 14.7v1.9h2.8v-1.9"/><path d="M10.9 16.6l1.1 1.4 1.1-1.4"/><path d="M11.6 18l.4 1.7-.4.6-.4-.6z"/>',
 }
 
 
@@ -161,8 +164,8 @@ def _icon(key: str, x: float, y: float, size: float = 24) -> str:
     if not paths:
         return ''
     scale = size / 24
-    return (f'<g transform="translate({x:g},{y:g}) scale({scale:.3f})" fill="{INK}" fill-opacity="0.5" '
-            f'stroke="{INK}" stroke-opacity="0.5" stroke-width="1.4" stroke-linecap="round" '
+    return (f'<g transform="translate({x:g},{y:g}) scale({scale:.3f})" fill="none" '
+            f'stroke="{INK}" stroke-opacity="0.65" stroke-width="1.9" stroke-linecap="round" '
             f'stroke-linejoin="round">{paths}</g>')
 
 
@@ -288,8 +291,8 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
 
             svg += f"""
         <text x="{left + 28}" y="{top + 68}" font-family="{FONT}" font-weight="bold" font-size="56px" fill="{INK}">{format_number(v)}{delta}</text>
-        {_icon(k, left + 28, top + 89)}
-        <text x="{left + 62}" y="{top + 113}" font-family="{FONT}" font-size="26px" fill="{INK}" fill-opacity="0.6">{LOSS_DESCRIPTIONS[k]}</text>"""
+        {_icon(k, left + 28, top + 84, 33)}
+        <text x="{left + 66}" y="{top + 113}" font-family="{FONT}" font-size="26px" fill="{INK}" fill-opacity="0.6">{LOSS_DESCRIPTIONS[k]}</text>"""
 
             if k in LOSS_STOCKPILE and LOSS_STOCKPILE[k] != 0:
                 percentage = f"{v * 100 / LOSS_STOCKPILE[k]:.2f}".replace(".", ",")
