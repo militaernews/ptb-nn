@@ -164,6 +164,44 @@ def set_checked(text, fields):
     return found
 
 
+def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, bool]]) -> str:
+    """One bingo cell at (x, y) as plain elements.
+
+    A cell used to be a nested <svg> viewport, but resvg renders every nested
+    viewport as its own full layer - the 26 viewports made the card over 5x
+    slower. The
+    percentages of the old viewport are resolved to absolute values here; the
+    cell's 6px border is drawn as two rects (the outer half of the stroke was
+    clipped away by the viewport anyway).
+    """
+    words = [word.replace("_", " ") for word in entry["text"].split(" ")]
+    center = width / 2
+    fill = '#e8cc00' if entry["checked"] else 'white'
+
+    if len(words) == 1:
+        y_attr = f'y="{height / 2:g}"'
+        spans = f'<tspan x="{center:g}" text-anchor="middle">{words[0]}</tspan>'
+    elif len(words) == 2:
+        y_attr = f'y="{height * 0.4:g}"'
+        spans = (f'<tspan x="{center:g}" text-anchor="middle" dy="1em">{words[1]}</tspan>'
+                 f'<tspan x="{center:g}" text-anchor="middle" dy="-1em">{words[0]}</tspan>')
+    elif len(words) == 3:
+        y_attr = f'y="{height / 2:g}"'
+        spans = (f'<tspan x="{center:g}" text-anchor="middle">{words[1]}</tspan>'
+                 f'<tspan x="{center:g}" text-anchor="middle" dy="1em">{words[2]}</tspan>'
+                 f'<tspan x="{center:g}" text-anchor="middle" dy="-2em">{words[0]}</tspan>')
+    else:
+        y_attr = f'y="{height / 2:g}"'
+        spans = f'<tspan x="{center:g}" text-anchor="middle">TOO LONG</tspan>'
+
+    return f"""
+        <g transform="translate({x},{y})">
+        <rect x="0" y="0" width="{width}" height="{height}" fill="#880808"/>
+        <rect x="3" y="3" width="{width - 6}" height="{height - 6}" fill="#090117"/>
+        <text font-size="48px" font-family="Arial" dominant-baseline="central" fill="{fill}" {y_attr}>{spans}</text>
+        </g>"""
+
+
 def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     all_width = 2460
     all_height = 1460
@@ -193,62 +231,24 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     height_treshold = int((canvas_height - (field_size * line_width)) / field_size + line_width)
     width_treshold = int((canvas_width - (
             field_size * line_width)) / field_size + line_width)
-    current_width = 0
+
+    # The field used to sit in a nested <svg width=2360 height=1200 x=49 y=170
+    # viewBox='-1 -1 2361 1201'>. Reproduce that viewport's preserveAspectRatio
+    # (xMidYMid meet) mapping as a plain transform so the geometry is unchanged.
+    scale = min(canvas_width / (canvas_width + line_half), canvas_height / (canvas_height + line_half))
+    field_x = border_distance - line_half + (canvas_width - (canvas_width + line_half) * scale) / 2 + line_half * scale
+    field_y = 170 + (canvas_height - (canvas_height + line_half) * scale) / 2 + line_half * scale
 
     svg_field = f"""
-    <svg width="{canvas_width}" height="{canvas_height}"  x="{border_distance - line_half}" y="170"    viewBox='{-line_half} {-line_half} {canvas_width + line_half} {canvas_height + line_half}'>
+    <g transform="translate({field_x:.3f} {field_y:.3f}) scale({scale:.6f})">
     """
 
-    curr_x = 0
+    for column in range(field_size):
+        for row in range(field_size):
+            svg_field += _cell(column * width_treshold, row * height_treshold,
+                               width_treshold, height_treshold, field[column][row])
 
-    while current_width < canvas_width:
-        #  logging.info(current_width)
-
-        x_var = f"<svg width=\"{width_treshold}\" height=\"{height_treshold}\"  x=\"{current_width}\""
-        current_height = 0
-        curr_y = 0
-
-        while current_height < canvas_height:
-            #  logging.info(current_height)
-
-            curr_field = field[curr_x][curr_y]
-            # logging.info(curr_field)
-
-            textss = curr_field["text"].split(" ")
-            for index, value in enumerate(textss):
-                textss[index] = value.replace("_", " ")
-
-            inner_text = (
-                    """<text  font-size="48px" font-family="Arial" dominant-baseline="central" """
-                    + (
-                        'fill="#e8cc00"'
-                        if curr_field["checked"]
-                        else 'fill="white"'
-                    )
-            )
-            if len(textss) == 1:
-                inner_text += f""" y="50%"><tspan  x="50%" text-anchor="middle">{textss[0]}</tspan>"""
-            elif len(textss) == 2:
-                inner_text += f""" y="40%" ><tspan  x="50%" text-anchor="middle" dy="1em">{textss[1]}</tspan><tspan  x="50%" text-anchor="middle" dy="-1em">{textss[0]}</tspan>"""
-            elif len(textss) == 3:
-                inner_text += f""" y="50%"><tspan  x="50%" text-anchor="middle">{textss[1]}</tspan><tspan  x="50%" text-anchor="middle" dy="1em">{textss[2]}</tspan><tspan  x="50%" text-anchor="middle" dy="-2em">{textss[0]}</tspan>"""
-            else:
-                inner_text = "> TOO LONG"
-
-            svg_field += f"""
-            {x_var} y="{current_height}" text-align="center">
-           <rect x="0" y="0" width="100%" height="100%"   stroke="#880808" stroke-width="6px" paint-order="fill" fill="#090117"  />
-           {inner_text}</text>
-         </svg>
-    """
-            curr_y += 1
-            current_height += height_treshold
-        curr_x += 1
-        current_width += width_treshold
-
-    logging.info("lines done, now text -----------------")
-
-    svg_field += "</svg>"
+    svg_field += "</g>"
 
     svg += svg_field
 
