@@ -164,19 +164,38 @@ def set_checked(text, fields):
     return found
 
 
+BACKGROUND = '#0a0c10'
+CELL_BACKGROUND = '#141922'
+CELL_BORDER = '#252c38'
+TEXT = '#e9edf3'
+MUTED = '#68727f'
+ACCENT = '#2ec5ff'
+ON_ACCENT = '#06121a'
+CELL_GAP = 7
+CELL_RADIUS = 20
+
+
 def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, bool]]) -> str:
     """One bingo cell at (x, y) as plain elements.
 
     A cell used to be a nested <svg> viewport, but resvg renders every nested
     viewport as its own full layer - the 26 viewports made the card over 5x
-    slower. The
-    percentages of the old viewport are resolved to absolute values here; the
-    cell's 6px border is drawn as two rects (the outer half of the stroke was
-    clipped away by the viewport anyway).
+    slower. The percentages of the old viewport are resolved to absolute values
+    here, and the cell is a rounded card with a gap instead of a hard border.
     """
     words = [word.replace("_", " ") for word in entry["text"].split(" ")]
     center = width / 2
-    fill = '#e8cc00' if entry["checked"] else 'white'
+    checked = entry["checked"]
+
+    if checked:
+        card = (f'<rect x="{CELL_GAP}" y="{CELL_GAP}" width="{width - 2 * CELL_GAP}" '
+                f'height="{height - 2 * CELL_GAP}" rx="{CELL_RADIUS}" fill="{ACCENT}"/>')
+        fill = ON_ACCENT
+    else:
+        card = (f'<rect x="{CELL_GAP}" y="{CELL_GAP}" width="{width - 2 * CELL_GAP}" '
+                f'height="{height - 2 * CELL_GAP}" rx="{CELL_RADIUS}" fill="{CELL_BACKGROUND}" '
+                f'stroke="{CELL_BORDER}" stroke-width="2"/>')
+        fill = TEXT
 
     if len(words) == 1:
         y_attr = f'y="{height / 2:g}"'
@@ -196,8 +215,7 @@ def _cell(x: int, y: int, width: int, height: int, entry: Dict[str, Union[str, b
 
     return f"""
         <g transform="translate({x},{y})">
-        <rect x="0" y="0" width="{width}" height="{height}" fill="#880808"/>
-        <rect x="3" y="3" width="{width - 6}" height="{height - 6}" fill="#090117"/>
+        {card}
         <text font-size="48px" font-family="Arial" dominant-baseline="central" fill="{fill}" {y_attr}>{spans}</text>
         </g>"""
 
@@ -209,7 +227,8 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     canvas_width = 2360
     canvas_height = 1200
     border_distance = int((all_width - canvas_width) / 2)
-    background_color = "#000000"
+
+    stamp = datetime.datetime.now().strftime("%d.%m.%Y, %H:%M")
 
     svg = f"""<?xml version='1.0' encoding='UTF-8' standalone='no'?>
     <svg
@@ -217,13 +236,9 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
        height='{all_height}'
        viewBox='0 0 {all_width} {all_height}'
        version='1.1'
-        fill='#00231e'
-       xmlns='http://www.w3.org/2000/svg'
-       xmlns:svg='http://www.w3.org/2000/svg'>
- <rect width="100%" height="100%"   fill='{background_color}'/>
-    <text y="{border_distance + 60}" x="50%" font-size="60px" font-family="Arial" dominant-baseline="middle"  fill="white" >
-    <tspan dy="0" x="50%" font-weight="bold" text-anchor="middle">Ukraine-Bingo</tspan>
-    </text>
+       xmlns='http://www.w3.org/2000/svg'>
+    <rect width="100%" height="100%" fill="{BACKGROUND}"/>
+    <text x="{all_width / 2:g}" y="116" text-anchor="middle" font-family="Arial" font-size="66px" letter-spacing="1" fill="{TEXT}">Ukraine-Bingo</text>
     """
 
     line_width = 2
@@ -253,7 +268,7 @@ def create_svg(field: List[List[Dict[str, Union[str, bool]]]]):
     svg += svg_field
 
     svg += f"""
-    <text y="{all_height - border_distance}" x="{all_width - border_distance}" font-size="26px" font-family="Arial" dominant-baseline="middle"  text-anchor="end" fill="gray" >zuletzt aktualisiert {datetime.datetime.now().strftime("%d.%m.%Y, %H:%M:%S")}</text>
+    <text x="{all_width / 2:g}" y="{all_height - 30}" text-anchor="middle" font-family="Arial" font-size="24px" letter-spacing="2" fill="{MUTED}">ZULETZT AKTUALISIERT · {stamp}</text>
     </svg>"""
 
     export_svg(svg, "field")
