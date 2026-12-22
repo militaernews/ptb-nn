@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 from typing import Final
 
 from resvg_py import svg_to_bytes
@@ -85,12 +86,14 @@ async def reply_photo(update: Update, context: ContextTypes.DEFAULT_TYPE, file_n
 
 
 def export_svg(svg: str, filename: str):
-    logging.info(svg)
+    # The full SVG is huge and was logged on every render; keep it for debugging only.
+    logging.debug(svg)
 
+    start = time.perf_counter()
     encoded: list[bytes] = svg_to_bytes(svg,
-                                        dpi=300,
                                         font_dirs=[f"{RES_PATH}/fonts"],
                                         text_rendering="optimize_legibility")
+    logging.debug(f"rendered {filename}.png in {(time.perf_counter() - start) * 1000:.0f} ms")
 
     with open(f"{filename}.png", 'wb') as f:
         f.write(encoded)

@@ -96,7 +96,6 @@ def format_number(number):
 
 
 def create_entry(x: int, y: int, total: int, new: int, description: str) -> str:
-    print(f"loss: {new} - {total}")
     if new == 0:
         new_loss = ""
     elif new > 0:
@@ -196,8 +195,6 @@ def create_svg(total_losses: Dict[str, Dict[str, int]], new_losses: Dict[str, Di
         keys.reverse()
 
     svg += "</svg>"
-
-    print(svg)
 
     export_svg(svg, "osint_loss")
 
