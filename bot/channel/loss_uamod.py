@@ -132,7 +132,9 @@ SHADOW = '#060b17'
 MUSTARD = '#ddb93c'
 RED = '#ee6a70'
 BLUE = '#4fa8d8'
-FONT = 'Baloo 2'
+# Quoted: resvg splits an unquoted "Baloo 2" into the families "Baloo" and "2"
+# and matches neither, which silently drops every text run.
+FONT = "'Baloo 2'"
 
 # Irregular, hand-cut corner radii - the ww3-sv sticker look never uses equal corners.
 RADII = ((16, 9, 15, 8), (10, 17, 8, 14), (14, 8, 17, 10), (9, 15, 10, 16))

@@ -174,7 +174,9 @@ FLAG_BLUE = '#2f6fb0'
 FLAG_YELLOW = '#e8c33a'
 MOTTLE = '#8a7a55'
 TAPE = '#ddb93c'
-HAND = 'Baloo 2'
+# Quoted: resvg splits an unquoted "Baloo 2" into the families "Baloo" and "2"
+# and matches neither, which silently drops every text run.
+HAND = "'Baloo 2'"
 
 # Fixed seed: the sheet's imperfections are stable between renders instead of
 # flickering on every /bingo.

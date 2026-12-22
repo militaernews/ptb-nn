@@ -113,7 +113,7 @@ def handwrite(text: str, x: float, y: float, size: int, fill: str, opacity: floa
     for char in text:
         parts.append(f'<text x="{cursor:.1f}" y="{y + rng.uniform(-1.3, 1.3):.1f}" '
                      f'transform="rotate({rng.uniform(-5, 5):.1f} {cursor:.1f} {y:g})" '
-                     f'font-family="Baloo 2" font-size="{size}px" fill="{fill}" '
+                     f'font-family="\'Baloo 2\'" font-size="{size}px" fill="{fill}" '
                      f'fill-opacity="{opacity}">{char}</text>')
         cursor += font.getlength(char) * rng.uniform(0.97, 1.03)
     return ''.join(parts)
