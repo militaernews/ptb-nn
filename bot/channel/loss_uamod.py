@@ -135,6 +135,34 @@ FONT = 'Baloo 2'
 # Irregular, hand-cut corner radii - the ww3-sv sticker look never uses equal corners.
 RADII = ((16, 9, 15, 8), (10, 17, 8, 14), (14, 8, 17, 10), (9, 15, 10, 16))
 
+# Small pictogram per category, drawn on a 24x24 grid.
+ICONS = {
+    'personnel': '<circle cx="12" cy="6.6" r="3.3"/><path d="M4.6 21c0-4.6 3.3-7.2 7.4-7.2s7.4 2.6 7.4 7.2z"/>',
+    'tanks': '<path d="M2.5 17.5h19v3h-19z"/><path d="M4.5 17.5l1.5-4h12l1.5 4z"/><path d="M8.5 13.5v-2h6v2z"/><path d="M14.5 11.8h7.5v1.4h-7.5z"/>',
+    'apv': '<path d="M3 14.5h18v4H3z"/><path d="M4.5 14.5l3.5-5h8l3.5 5z"/><circle cx="7.5" cy="19.3" r="1.8"/><circle cx="16.5" cy="19.3" r="1.8"/>',
+    'artillery': '<circle cx="7" cy="16.5" r="3.8"/><path d="M9.5 14.5L20 4.5l2 2L11.5 17z"/><path d="M6 20.5l-3.5 1.2v-2l3.5-1.8z"/>',
+    'mlrs': '<path d="M3 19.5h18"/><path d="M4 19.5v-4.5h6.5v4.5"/><circle cx="6.5" cy="20" r="1.6"/><circle cx="14" cy="20" r="1.6"/><g transform="rotate(-18 15 13)"><rect x="10.5" y="9" width="8.5" height="6" rx="1"/><rect x="18.5" y="9.8" width="2.8" height="1.2"/><rect x="18.5" y="11.6" width="2.8" height="1.2"/><rect x="18.5" y="13.4" width="2.8" height="1.2"/></g>',
+    'aaws': '<path d="M3.5 20h17"/><path d="M6.5 20v-4h11v4z"/><path d="M10.8 16V6h2.4v10z"/><path d="M12 3l2.8 4h-5.6z"/><path d="M8 16l4-4.5 4 4.5z"/>',
+    'aircraft': '<path d="M12 2.5c.9 0 1.5 1.2 1.5 3.4v4.3l7 4.2v2.4l-7-2.1v3.9l2.4 1.9v1.6L12 21.2l-3.9.9v-1.6l2.4-1.9v-3.9l-7 2.1v-2.4l7-4.2V5.9c0-2.2.6-3.4 1.5-3.4z"/>',
+    'helicopters': '<path d="M2.5 6h19"/><path d="M12 6v3"/><path d="M6.5 9h9.5c2.2 0 4 1.7 4 3.8s-1.8 3.7-4 3.7H9c-1.9 0-3.5-1.6-3.5-3.5z"/><path d="M18.5 12.5H23"/><path d="M21 10.5v4"/><path d="M8 16.5v3M15 16.5v3"/><path d="M6 19.5h11"/>',
+    'uav': '<circle cx="12" cy="12" r="3"/><path d="M9.8 9.8L5 5M14.2 9.8L19 5M9.8 14.2L5 19M14.2 14.2L19 19"/><circle cx="4.2" cy="4.2" r="2.2"/><circle cx="19.8" cy="4.2" r="2.2"/><circle cx="4.2" cy="19.8" r="2.2"/><circle cx="19.8" cy="19.8" r="2.2"/>',
+    'vehicles': '<path d="M2.5 18.5h19"/><path d="M4 18.5V9h9v9.5"/><path d="M13 12.5h3.5l3.5 3.5v2.5"/><circle cx="7.5" cy="19.5" r="1.8"/><circle cx="17" cy="19.5" r="1.8"/>',
+    'boats': '<path d="M2.5 14.5h19l-2.5 5h-14z"/><path d="M7 14.5v-4h6v4z"/><path d="M10 10.5V5"/><path d="M10.5 5.5h5l-5 3z"/>',
+    'se': '<rect x="3.5" y="9.5" width="17" height="10" rx="2"/><path d="M9 9.5V7h6v2.5"/><path d="M3.5 14h17"/>',
+    'missiles': '<path d="M12 2.5l2.5 4.5v6h-5v-6z"/><path d="M9.5 13l-1.5 4 2.5-1.5z"/><path d="M14.5 13l1.5 4-2.5-1.5z"/><path d="M11 18.5l-1.5 3M13 18.5l1.5 3" fill="none"/>',
+    'presidents': '<path d="M10 2.5h4l1 2.5-3 3-3-3z"/><path d="M12 8l3.5 7.5-3.5 6-3.5-6z"/>',
+}
+
+
+def _icon(key: str, x: float, y: float, size: float = 24) -> str:
+    paths = ICONS.get(key)
+    if not paths:
+        return ''
+    scale = size / 24
+    return (f'<g transform="translate({x:g},{y:g}) scale({scale:.3f})" fill="{INK}" fill-opacity="0.5" '
+            f'stroke="{INK}" stroke-opacity="0.5" stroke-width="1.4" stroke-linecap="round" '
+            f'stroke-linejoin="round">{paths}</g>')
+
 
 def _sticker_path(x: float, y: float, width: float, height: float, radii) -> str:
     tl, tr, br, bl = radii
@@ -209,7 +237,8 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
 
             svg += f"""
         <text x="{left + 28}" y="{top + 68}" font-family="{FONT}" font-weight="bold" font-size="56px" fill="{INK}">{format_number(v)}{delta}</text>
-        <text x="{left + 28}" y="{top + 114}" font-family="{FONT}" font-size="26px" fill="{INK}" fill-opacity="0.6">{LOSS_DESCRIPTIONS[k]}</text>"""
+        {_icon(k, left + 28, top + 89)}
+        <text x="{left + 62}" y="{top + 113}" font-family="{FONT}" font-size="26px" fill="{INK}" fill-opacity="0.6">{LOSS_DESCRIPTIONS[k]}</text>"""
 
             if k in LOSS_STOCKPILE and LOSS_STOCKPILE[k] != 0:
                 percentage = f"{v * 100 / LOSS_STOCKPILE[k]:.2f}".replace(".", ",")
