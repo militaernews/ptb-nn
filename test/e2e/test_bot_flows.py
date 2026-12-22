@@ -326,3 +326,16 @@ def test_paywall_usage_without_url(app, bot, process_updates):
     process_updates(app, bot.make_update(
         message=command('/paywall', chat_id=GROUP, chat_type='supergroup')))
     assert 'Benutzung: /paywall' in bot.sent('sendMessage')[-1]['text']
+
+
+def test_inline_query_paywall_for_a_url(app, bot, process_updates):
+    process_updates(app, bot.make_update(inline_query={
+        'id': '1', 'query': 'https://example.com/artikel', 'offset': '',
+        'from': {'id': ADMIN, 'is_bot': False, 'first_name': 'Admin'},
+    }))
+
+    answer = bot.sent('answerInlineQuery')[-1]
+    titles = [result.title for result in answer['results']]
+    assert 'archive.today' in titles and 'smry.ai' in titles
+    # A URL only offers the paywall mirrors, no dictionary or meme noise.
+    assert all(result.id.startswith('paywall-') for result in answer['results'])

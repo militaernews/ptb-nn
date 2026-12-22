@@ -8,6 +8,7 @@ from telegram.helpers import mention_html
 
 from bot.channel.meme_repost import message_url, posted_text
 from bot.channel.meme_search import meme_search, search as search_memes
+from bot.group.paywall import inline_articles
 from bot.group.putin_terms import corrections
 from bot.settings.commands import overview
 from bot.settings.config import ADMINS, ADMIN_GROUP, ADMIN_GROUPS, RES_PATH
@@ -72,11 +73,12 @@ async def short(update: Update, context: CallbackContext):
 
 
 async def inline_query(update: Update, _: CallbackContext):
-    """Inline results: Putin-dictionary corrections and the meme archive."""
+    """Inline results: paywall mirrors for a URL, Putin-dictionary corrections and the meme archive."""
     query = update.inline_query.query.strip()
-    results = []
+    # A URL is unambiguous - offer the paywall mirrors and nothing else.
+    results = inline_articles(query)
 
-    if query:
+    if query and not results:
         for term, value in corrections(query)[:3]:
             results.append(InlineQueryResultArticle(
                 id=f"dict-{term}",

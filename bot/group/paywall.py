@@ -8,7 +8,8 @@ import re
 from html import escape
 from urllib.parse import quote, urlparse
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, InlineQueryResultArticle,
+                      InputTextMessageContent, Update)
 from telegram.ext import Application, CallbackContext, CommandHandler
 
 # 12ft.io and 1ft.io were dropped - both were offline when this was written;
@@ -41,6 +42,20 @@ def paywall_links(url: str) -> list[tuple[str, str]]:
     """(label, link) for every mirror service."""
     return [(label, template.format(url=url, query=quote(url, safe='')))
             for label, template in SERVICES]
+
+
+def inline_articles(query: str) -> list[InlineQueryResultArticle]:
+    """One inline result per mirror when the query is a URL, otherwise []."""
+    url = normalize_url(query)
+    if url is None:
+        return []
+    return [InlineQueryResultArticle(
+        id=f'paywall-{index}',
+        title=label,
+        description=link,
+        input_message_content=InputTextMessageContent(link),
+        url=link,
+    ) for index, (label, link) in enumerate(paywall_links(url))]
 
 
 async def paywall(update: Update, context: CallbackContext):

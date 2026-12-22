@@ -18,6 +18,17 @@ def test_normalize_url():
     assert normalize_url('https://localhost') is None
 
 
+def test_inline_articles_for_a_url():
+    from bot.group.paywall import SERVICES, inline_articles
+
+    articles = inline_articles('example.com/artikel')
+    assert len(articles) == len(SERVICES)
+    assert articles[0].title == 'archive.today'
+    assert articles[0].url == 'https://archive.ph/newest/https://example.com/artikel'
+    assert articles[0].input_message_content.message_text == articles[0].url
+    assert inline_articles('kein link') == []
+
+
 def test_paywall_links_build_every_service():
     url = 'https://example.com/artikel?x=1&y=2'
     links = dict(paywall_links(url))
