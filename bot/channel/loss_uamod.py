@@ -150,7 +150,7 @@ ICONS = {
     'boats': '<path d="M2.5 14.5h19l-2.5 5h-14z"/><path d="M7 14.5v-4h6v4z"/><path d="M10 10.5V5"/><path d="M10.5 5.5h5l-5 3z"/>',
     'se': '<rect x="3.5" y="9.5" width="17" height="10" rx="2"/><path d="M9 9.5V7h6v2.5"/><path d="M3.5 14h17"/>',
     'missiles': '<path d="M12 2.5l2.5 4.5v6h-5v-6z"/><path d="M9.5 13l-1.5 4 2.5-1.5z"/><path d="M14.5 13l1.5 4-2.5-1.5z"/><path d="M11 18.5l-1.5 3M13 18.5l1.5 3" fill="none"/>',
-    'presidents': '<path d="M10 2.5h4l1 2.5-3 3-3-3z"/><path d="M12 8l3.5 7.5-3.5 6-3.5-6z"/>',
+    'presidents': '<circle cx="12" cy="12" r="9.6" fill="none"/><ellipse cx="12" cy="8.4" rx="3.2" ry="4"/><path d="M10.7 12.4h2.6v2h-2.6z"/><path d="M4.6 20.8c.3-3 2.3-4.8 5.1-5.4l2.3 1.3 2.3-1.3c2.8.6 4.8 2.4 5.1 5.4z"/><path d="M10.2 16.4l1.8 1.9 1.8-1.9" fill="none"/><path d="M11.4 18.3l.6 2-.6 1-.6-1z"/>',
 }
 
 
@@ -214,9 +214,10 @@ def create_svg(total_losses: Dict[str, int], new_losses: Dict[str, int], day: st
 <rect width="100%" height="100%" fill='{NIGHT}'/>
 <rect width="100%" height="100%" fill="url(#grain)"/>
 
-<text x="{margin + 6}" y="72" font-family="{FONT}" font-weight="bold" font-size="44px" fill="{INK}">RUSSLAND · VERLUSTE</text>
-<text x="{margin + 6}" y="108" font-family="{FONT}" font-size="22px" fill="{INK}" fill-opacity="0.6">laut Verteidigungsministerium der Ukraine</text>
-<text x="{all_width - margin - 6}" y="72" text-anchor="end" font-family="{FONT}" font-weight="bold" font-size="30px" fill="{MUSTARD}">{day}</text>
+<text x="{margin + 6}" y="64" font-family="{FONT}" font-weight="bold" font-size="40px" fill="{INK}">RUSSLAND · VERLUSTE</text>
+<text x="{all_width - margin - 6}" y="64" text-anchor="end" font-family="{FONT}" font-size="26px" fill="{MUSTARD}">{day}</text>
+<path d="M{margin + 6} 84 H{all_width - margin - 6}" stroke="{INK}" stroke-opacity="0.18" stroke-width="1.5"/>
+<text x="{margin + 6}" y="110" font-family="{FONT}" font-size="20px" fill="{INK}" fill-opacity="0.5">laut Verteidigungsministerium der Ukraine</text>
     """
 
     for y, item in enumerate(items):
