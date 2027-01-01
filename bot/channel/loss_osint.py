@@ -1,9 +1,11 @@
+import csv
 import datetime
+import io
 import logging
 import re
+import urllib.request
 from typing import Dict
 
-from pandas import read_csv, to_datetime
 from telegram import Update
 from telegram.ext import ContextTypes
 
@@ -174,39 +176,46 @@ def loss_text(display_date: str, days: int, total_losses: dict, new_losses: dict
 from typing import Dict
 
 
+def _parse_date(value: str):
+    text = (value or "").strip().split(" ")[0]
+    for fmt in ("%Y-%m-%d", "%Y.%m.%d", "%d.%m.%Y"):
+        try:
+            return datetime.datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def extract_losses(target_date: datetime.date) -> Dict[str, Dict[str, int]]:
     logging.info("---- requesting ---- ")
-    df = read_csv(DATA_SOURCE)
-    # The sheet's Date column format has changed over time (e.g. "2022.02.24" vs "2026-09-03"),
-    # so parse it properly instead of doing a substring match against a hand-formatted string.
-    df['Date'] = to_datetime(df['Date']).dt.date
-    res = df[df['Date'] == target_date]
+    with urllib.request.urlopen(DATA_SOURCE, timeout=30) as response:
+        rows = list(csv.DictReader(io.StringIO(response.read().decode("utf-8-sig"))))
+    matching = [row for row in rows
+                if _parse_date(row.get("Date", "")) == target_date]
 
-    if res.empty:
+    if not matching:
         logging.warning(f"No OSINT loss data found for {target_date}")
         return {}
 
     san = {"RU": {}, "UA": {}}
-    for col, data in res.items():
-        if col.startswith(("Date", "Unnamed", "Change", "Ratio", "UNHCR")) or col.endswith(
+    for col, value in matching[0].items():
+        if col is None or col.startswith(("Date", "Unnamed", "Change", "Ratio", "UNHCR")) or col.endswith(
                 ("Total", "Heavy_Mortars", "Anti-Tank_Guided_Missiles", "Logistics_Trains", "Unmanned_Aerial_Vehicles",
                  "Man-Portable_Air_Defence_Systems")):
-            # print(col,"---",int(data.values[0]))
-
             continue
-
+        if not value:
+            continue
+        amount = int(float(value))
         if col.startswith("Russia"):
-            san["RU"][re.sub("Russia_", "", col)] = int(data.values[0])
+            san["RU"][re.sub("Russia_", "", col)] = amount
         elif col.startswith("Ukraine"):
-            san["UA"][re.sub("Ukraine_", "", col)] = int(data.values[0])
+            san["UA"][re.sub("Ukraine_", "", col)] = amount
 
     res = {}
     for k, stats in san.items():
         for cat, v in stats.items():
             if cat not in COLUMNS:
                 continue
-            print(k, cat, v, COLUMNS[cat])
-
             if COLUMNS[cat] in res and k in res[COLUMNS[cat]]:
                 res[COLUMNS[cat]][k] += v
             elif COLUMNS[cat] in res and k not in res[COLUMNS[cat]]:

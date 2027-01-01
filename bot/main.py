@@ -37,6 +37,15 @@ from bot.source.edit import edit_source_handler
 from bot.source.lookup import lookup
 from bot.source.sync_mixsv import sync_mixsv_handler, sync_mixsv_apply_handler, sync_mixsv_cancel_handler
 
+HANDLED_UPDATE_TYPES = [
+    "message",
+    "channel_post",
+    "callback_query",
+    "inline_query",
+    "chat_join_request",
+    "my_chat_member",
+]
+
 
 def add_logging():
     filterwarnings(action="ignore", message=r".*CallbackQueryHandler", category=PTBUserWarning)
@@ -156,7 +165,7 @@ def main():
     app.job_queue.run_repeating(get_osint_losses, timedelta(days=7))
 
     print("### Run Local ###")
-    app.run_polling(poll_interval=1)
+    app.run_polling(poll_interval=1, allowed_updates=HANDLED_UPDATE_TYPES)
 
 
 if __name__ == "__main__":

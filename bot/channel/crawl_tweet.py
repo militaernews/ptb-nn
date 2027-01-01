@@ -13,7 +13,6 @@ import tempfile
 from datetime import datetime, timezone
 
 import httpx
-from PIL import ImageFont
 from telegram import Update
 from telegram.ext import ContextTypes
 
@@ -33,7 +32,15 @@ MAX_LINES = 16
 MONTHS = ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
           'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC')
 
-_FONT = ImageFont.truetype(f'{RES_PATH}/fonts/arial.ttf', TEXT_SIZE)
+_font = None
+
+
+def _get_font():
+    global _font
+    if _font is None:
+        from PIL import ImageFont
+        _font = ImageFont.truetype(f'{RES_PATH}/fonts/arial.ttf', TEXT_SIZE)
+    return _font
 
 # The card fonts have no emoji glyphs, so drop them instead of rendering boxes.
 _NO_GLYPHS = re.compile(
@@ -42,12 +49,13 @@ _NO_GLYPHS = re.compile(
 
 def wrap_text(text: str, max_width: int = CARD_WIDTH - 2 * PADDING) -> list[str]:
     """Wraps the tweet text to the card width, measuring with the card font."""
+    font = _get_font()
     lines = []
     for paragraph in text.split('\n'):
         line = ''
         for word in paragraph.split():
             candidate = f'{line} {word}'.strip()
-            if line and _FONT.getlength(candidate) > max_width:
+            if line and font.getlength(candidate) > max_width:
                 lines.append(line)
                 line = word
             else:

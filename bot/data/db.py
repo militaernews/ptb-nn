@@ -12,9 +12,10 @@ from bot.settings.config import DATABASE_URL
 
 # Use connection pooling instead of a single connection
 connection_pool = psycopg2.pool.SimpleConnectionPool(
-    1, 10,
+    1, 4,
     DATABASE_URL,
-    cursor_factory=NamedTupleCursor
+    cursor_factory=NamedTupleCursor,
+    application_name="ptb-nn",
 )
 
 
@@ -66,7 +67,7 @@ def execute_db_operation(query: str, params: tuple = (), fetch: str = None):
 
 def get_source(channel_id: int) -> Optional[Source]:
     res = execute_db_operation("select * from sources where channel_id = %s;", (channel_id,), "one")
-    logging.info(res)
+    logging.debug(res)
     return res
 
 
@@ -110,7 +111,7 @@ def get_destination_ids() -> List[int]:
         logging.error("Failed to fetch destination IDs")
         return []
     ids = [item.channel_id for item in res]
-    logging.info(f"destination ids: {ids}")
+    logging.debug(f"destination ids: {ids}")
     return ids
 
 
@@ -151,7 +152,7 @@ def set_pattern(channel_id: int, pattern: str):
 
 def get_footer_by_channel_id(channel_id: int) -> str:
     res = execute_db_operation("select footer from destinations where channel_id = %s;", (channel_id,), "one")
-    logging.info(f"{channel_id} - footer: {res}")
+    logging.debug(f"{channel_id} - footer: {res}")
     return res[0] if res else None
 
 
@@ -166,6 +167,6 @@ def get_free_account_id() -> Optional[Account]:
     if res is None:
         logging.warning("No free account available - all accounts may be at capacity")
     else:
-        logging.info(f"free account id: {res}")
+        logging.debug(f"free account id: {res}")
 
     return res

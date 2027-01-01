@@ -9,8 +9,6 @@ import shutil
 import tempfile
 from pathlib import Path
 
-import imageio_ffmpeg
-import yt_dlp
 from telegram import Update
 from telegram.constants import ChatAction
 from telegram.ext import CallbackContext
@@ -42,6 +40,8 @@ def video_url(text: str) -> str | None:
 
 def download_options(directory: str) -> dict:
     """The yt-dlp options for downloading into directory."""
+    import imageio_ffmpeg
+
     options = {
         'outtmpl': f'{directory}/%(id)s.%(ext)s',
         'noplaylist': True,
@@ -72,6 +72,8 @@ def download_options(directory: str) -> dict:
 
 def download(url: str, directory: str) -> tuple[Path, dict]:
     """Downloads the video into directory and returns its file and yt-dlp info."""
+    import yt_dlp
+
     with yt_dlp.YoutubeDL(download_options(directory)) as ydl:
         info = ydl.extract_info(url, download=True)
     path = Path(info['requested_downloads'][0]['filepath'])

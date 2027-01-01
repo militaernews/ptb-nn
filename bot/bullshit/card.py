@@ -5,10 +5,10 @@ with the submission id, the jury votes and the author. It is rendered to PNG
 through the same resvg pipeline as the other channel images.
 """
 
+from __future__ import annotations
+
 import html
 from datetime import datetime, timezone
-
-from PIL import ImageFont
 
 from bot.settings.config import RES_PATH
 
@@ -33,8 +33,24 @@ BACKGROUND_END = '#0b0b0d'
 TEXT = '#f4efe6'
 SECONDARY = '#a59a8c'
 
-_QUOTE_FONT = ImageFont.truetype(f'{RES_PATH}/fonts/arial.ttf', QUOTE_SIZE)
-_FOOTER_FONT = ImageFont.truetype(f'{RES_PATH}/fonts/arial.ttf', 28)
+_quote_font = None
+_footer_font = None
+
+
+def _get_quote_font():
+    global _quote_font
+    if _quote_font is None:
+        from PIL import ImageFont
+        _quote_font = ImageFont.truetype(f'{RES_PATH}/fonts/arial.ttf', QUOTE_SIZE)
+    return _quote_font
+
+
+def _get_footer_font():
+    global _footer_font
+    if _footer_font is None:
+        from PIL import ImageFont
+        _footer_font = ImageFont.truetype(f'{RES_PATH}/fonts/arial.ttf', 28)
+    return _footer_font
 
 
 def month_text(timestamp: float) -> str:
@@ -43,7 +59,7 @@ def month_text(timestamp: float) -> str:
     return f'{MONTHS[stamp.month - 1]} {stamp.year}'
 
 
-def truncate(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> str:
+def truncate(text: str, font, max_width: int) -> str:
     if font.getlength(text) <= max_width:
         return text
     while text and font.getlength(f'{text}...') > max_width:
@@ -53,12 +69,13 @@ def truncate(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> str:
 
 def wrap_text(text: str, max_width: int = WIDTH - 2 * MARGIN - 36) -> list[str]:
     """Wraps the quote to the card width, measuring with the quote font."""
+    quote_font = _get_quote_font()
     lines = []
     for paragraph in text.split('\n'):
         line = ''
         for word in paragraph.split():
             candidate = f'{line} {word}'.strip()
-            if line and _QUOTE_FONT.getlength(candidate) > max_width:
+            if line and quote_font.getlength(candidate) > max_width:
                 lines.append(line)
                 line = word
             else:
@@ -90,7 +107,7 @@ def create_svg(quote: str, author: str | None, when: str, votes: int, rank: int 
         for i, line in enumerate(lines))
 
     footer_left = f'#{submission_id} · {votes_text(votes)}' if submission_id else votes_text(votes)
-    footer_right = f'von {truncate(author, _FOOTER_FONT, 420)}' if author else 'anonym eingereicht'
+    footer_right = f'von {truncate(author, _get_footer_font(), 420)}' if author else 'anonym eingereicht'
 
     return f"""<svg width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}"
      xmlns="http://www.w3.org/2000/svg">

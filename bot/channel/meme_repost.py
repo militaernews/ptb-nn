@@ -19,7 +19,6 @@ from datetime import datetime, timezone
 from io import BytesIO
 
 import httpx
-from PIL import Image, ImageStat
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, MessageOriginChannel, Update
 from telegram.ext import Application, CallbackContext, MessageHandler, filters
 
@@ -106,6 +105,8 @@ def thumb_url(hit: dict) -> str:
 
 def blank_image(data: bytes) -> bool:
     """True for a near-uniform image (a black/fade frame), not a meme."""
+    from PIL import Image, ImageStat
+
     image = Image.open(BytesIO(data)).convert('L')
     return max(ImageStat.Stat(image).stddev) < MIN_THUMB_STDDEV
 

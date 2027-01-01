@@ -3,8 +3,6 @@ import os
 import time
 from typing import Final
 
-from PIL import ImageFont
-from resvg_py import svg_to_bytes
 from telegram import Update, User
 from telegram.constants import ChatType
 from telegram.error import TelegramError
@@ -90,6 +88,8 @@ def export_svg(svg: str, filename: str):
     # The full SVG is huge and was logged on every render; keep it for debugging only.
     logging.debug(svg)
 
+    from resvg_py import svg_to_bytes
+
     start = time.perf_counter()
     encoded: list[bytes] = svg_to_bytes(svg,
                                         font_dirs=[f"{RES_PATH}/fonts"],
@@ -103,6 +103,8 @@ def export_svg(svg: str, filename: str):
 def handwrite(text: str, x: float, y: float, size: int, fill: str, opacity: float,
               rng, anchor: str = 'start') -> str:
     """SVG text written letter by letter with a pen-like wobble."""
+    from PIL import ImageFont
+
     font = ImageFont.truetype(f'{RES_PATH}/fonts/baloo2-400.ttf', size)
     if anchor == 'middle':
         x -= font.getlength(text) / 2

@@ -5,7 +5,10 @@ import random
 import re
 from typing import List, Union, Dict
 
-import numpy
+import random
+import re
+from typing import List, Union, Dict
+
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import CallbackContext
@@ -157,11 +160,12 @@ def check_win(fields):
 
 def set_checked(text, fields):
     found = []
-    for item in numpy.array(fields).flat:
-        if not item["checked"] and re.search(item["regex"], text.replace(" ", ""), re.IGNORECASE):
-            item["checked"] = True
-            found.append(item["text"])
-            logging.info(f"{text} is a valid bingo entry")
+    for row in fields:
+        for item in row:
+            if not item["checked"] and re.search(item["regex"], text.replace(" ", ""), re.IGNORECASE):
+                item["checked"] = True
+                found.append(item["text"])
+                logging.info(f"{text} is a valid bingo entry")
     return found
 
 
